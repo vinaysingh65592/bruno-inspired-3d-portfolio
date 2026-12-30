@@ -54,12 +54,15 @@ export class Physics {
   }
 
   _buildGroundAndWalls() {
+    // Use a thick Box instead of Plane: cannon-es world.rayTest ignores Plane shapes,
+    // which otherwise prevents RaycastVehicle wheel suspension rays from ever hitting the floor.
     const groundBody = new CANNON.Body({
       type: CANNON.Body.STATIC,
-      shape: new CANNON.Plane(),
+      shape: new CANNON.Box(new CANNON.Vec3(82, 1, 82)),
       material: this.groundMaterial,
     });
-    groundBody.quaternion.setFromEuler(-Math.PI * 0.5, 0, 0);
+    groundBody.position.set(0, -1, 0);
+    groundBody.updateAABB();
     this.world.addBody(groundBody);
 
     // Soft invisible perimeter walls framing the painted hills so the buggy never falls off
@@ -77,6 +80,7 @@ export class Physics {
         material: this.groundMaterial,
       });
       body.position.set(...w.pos);
+      body.updateAABB();
       this.world.addBody(body);
     }
   }
@@ -85,7 +89,7 @@ export class Physics {
     // Low center of mass keeps the mini off-road truck playful & hard to flip
     this.chassisBody = new CANNON.Body({
       mass: 165,
-      position: new CANNON.Vec3(0, 1.35, 22),
+      position: new CANNON.Vec3(0, 0.95, 22),
       linearDamping: 0.08,
       angularDamping: 0.46,
       allowSleep: false,
@@ -156,6 +160,7 @@ export class Physics {
     });
     body.position.set(position.x, position.y, position.z);
     if (rotationY) body.quaternion.setFromEuler(0, rotationY, 0);
+    body.updateAABB();
     this.world.addBody(body);
     return body;
   }
@@ -168,6 +173,7 @@ export class Physics {
     });
     body.position.set(position.x, position.y, position.z);
     body.quaternion.set(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+    body.updateAABB();
     this.world.addBody(body);
     return body;
   }
@@ -183,6 +189,7 @@ export class Physics {
       sleepSpeedLimit: 0.18,
       sleepTimeLimit: 0.45,
     });
+    body.updateAABB();
     if (sleep) body.sleep();
     this.world.addBody(body);
     const entry = { mesh, body };
@@ -201,6 +208,7 @@ export class Physics {
       sleepSpeedLimit: 0.2,
       sleepTimeLimit: 0.5,
     });
+    body.updateAABB();
     body.sleep();
     this.world.addBody(body);
     const entry = { mesh, body };
@@ -217,6 +225,7 @@ export class Physics {
       linearDamping: 0.2,
       angularDamping: 0.2,
     });
+    body.updateAABB();
     this.world.addBody(body);
     const entry = { mesh, body };
     this.dynamicBodies.push(entry);

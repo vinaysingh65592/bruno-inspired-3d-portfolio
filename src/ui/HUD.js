@@ -135,7 +135,8 @@ export class HUD {
   }
 
   _bindEvents() {
-    this.root.querySelector('#btn-drive-in').addEventListener('click', () => {
+    this.root.querySelector('#btn-drive-in').addEventListener('click', (e) => {
+      e.currentTarget.blur();
       this.dismissWelcome();
       this.cb.onStart?.();
     });

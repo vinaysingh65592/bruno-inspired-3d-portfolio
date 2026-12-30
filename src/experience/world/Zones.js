@@ -473,7 +473,12 @@ export class Zones {
     // 1. Snag-free wooden jump ramps (bottom dipped smoothly below y = 0!)
     const addRamp = (x, z, width, length, angleRad, rotY) => {
       const thickness = 1.1;
-      const centerY = Math.sin(angleRad) * (length * 0.5) - thickness * 0.5 - 0.18;
+      const absAngle = Math.abs(angleRad);
+      // Align the low top edge cleanly at y = -0.05 so wheels transition onto the ramp with zero lip snag
+      const centerY =
+        Math.sin(absAngle) * (length * 0.5) -
+        Math.cos(absAngle) * (thickness * 0.5) -
+        0.05;
 
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(width, thickness, length),
@@ -797,6 +802,7 @@ export class Zones {
       p.body.quaternion.set(0, 0, 0, 1);
       p.body.velocity.set(0, 0, 0);
       p.body.angularVelocity.set(0, 0, 0);
+      p.body.updateAABB();
       p.body.sleep();
     }
     this.strikeAnnounced = false;
@@ -808,6 +814,7 @@ export class Zones {
     b.body.position.set(b.home.x, b.home.y, b.home.z);
     b.body.velocity.set(0, 0, 0);
     b.body.angularVelocity.set(0, 0, 0);
+    b.body.updateAABB();
   }
 
   update(dt, elapsed, buggyPos, onEvent) {
