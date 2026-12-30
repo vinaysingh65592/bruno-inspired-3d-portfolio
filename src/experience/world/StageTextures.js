@@ -349,7 +349,7 @@ export function createSlideScreenMaterial(slide) {
     ctx.font = '700 26px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(`ALL ${slide.skills.length} SKILLS  •  TECHNICAL STACK GRID`, 46, 38);
+    ctx.fillText(`ALL ${slide.skills.length} SKILLS  •  SEQUENTIAL ROAD SIGNS 01–0${slide.skills.length}`, 46, 38);
 
     const cols = 3;
     const rows = Math.max(1, Math.ceil(slide.skills.length / cols));

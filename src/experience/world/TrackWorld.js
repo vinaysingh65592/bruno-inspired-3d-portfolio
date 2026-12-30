@@ -86,6 +86,7 @@ export class TrackWorld {
     this._buildCircuitRibbon();
     this._buildStations();
     this._buildShowcaseStages();
+    this._buildSkillBillboards();
     this._buildHurdles();
     this._buildInfieldLetters();
     this._buildStreetlamps();
@@ -517,6 +518,70 @@ export class TrackWorld {
     }
   }
 
+  _buildSkillBillboards() {
+    const m = this.materials;
+    const skills = this.data.skills || [];
+    if (!skills.length) return;
+
+    // Place all 9 sequential billboards along the outer shoulder of the East approach
+    // (t = 0.085 -> 0.212), completely clear of Start Plaza and Skills Arena sightlines!
+    const startT = 0.085;
+    const endT = 0.212;
+    const count = skills.length;
+
+    for (let i = 0; i < count; i++) {
+      const skill = skills[i];
+      const t = count === 1 ? (startT + endT) * 0.5 : startT + (i / (count - 1)) * (endT - startT);
+      const f = this.getStationFrame(t);
+      // Alternating shoulders starting after the SE curve (outer = +1 stays completely clear of inner plaza!)
+      const dist = this.roadWidth * 0.5 + 2.9;
+      const side = i < 2 ? 1 : (i % 2 === 0 ? 1 : -1);
+      const pos = f.pos.clone().addScaledVector(f.out, side * dist);
+
+      const board = new THREE.Group();
+      board.position.set(pos.x, 0, pos.z);
+      const lookTarget = f.pos.clone().addScaledVector(f.tan, -6.5);
+      board.lookAt(lookTarget.x, 0, lookTarget.z);
+
+      // Post sits BEHIND the panel face (z = -0.22) so it never cuts across the skill text!
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.0, 0.24), m.woodDark);
+      post.position.set(0, 1.5, -0.22);
+      post.castShadow = true;
+      board.add(post);
+
+      const mat = m.createSkillBillboardMaterial(skill, i + 1);
+      this.emissiveSigns.push(mat);
+
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.9, 0.18), [
+        m.cream, m.cream, m.cream, m.cream, mat, m.cream,
+      ]);
+      panel.position.y = 2.65;
+      panel.castShadow = true;
+      panel.userData = { action: 'openStation', stationId: 'skills' };
+      board.add(panel);
+      this.raycastTargets.push(panel);
+
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: skill.color || '#e0633e',
+        emissive: skill.color || '#e0633e',
+        emissiveIntensity: 0.4,
+        roughness: 0.3,
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bulbMat);
+      bulb.position.set(0, 3.85, -0.05);
+      board.add(bulb);
+
+      this.scene.add(board);
+
+      this.physics.addStaticBox({
+        halfExtents: { x: 0.26, y: 1.2, z: 0.26 },
+        position: { x: pos.x, y: 1.2, z: pos.z },
+      });
+
+      this.skillBillboards.push({ index: i, skill, x: f.pos.x, z: f.pos.z, bx: pos.x, bz: pos.z, bulbMat });
+    }
+  }
+
   _buildHurdles() {
     const m = this.materials;
     const density = this.data.trackSettings.hurdleDensity || 'normal';
@@ -745,6 +810,13 @@ export class TrackWorld {
 
       this.scene.add(lamp);
 
+      // Solid pole collider so the buggy bumps streetlamps instead of passing through
+      this.physics.addStaticCylinder({
+        radius: 0.24,
+        height: 4.8,
+        position: { x: pos.x, y: 2.4, z: pos.z },
+      });
+
       if (i % 3 === 0) {
         const pl = new THREE.PointLight('#ffd07a', 0, 26, 1.4);
         pl.position.set(pos.x, 4.9, pos.z);
@@ -756,13 +828,47 @@ export class TrackWorld {
 
   _buildDecor() {
     const m = this.materials;
+
+    // Scenic low wooden perimeter fence visibly marking the drivable boundary before the mountains
+    const addFenceEdge = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const count = Math.max(2, Math.floor(len / 8));
+      const ang = Math.atan2(x2 - x1, z2 - z1);
+      for (let i = 0; i <= count; i++) {
+        const k = i / count;
+        const px = x1 + (x2 - x1) * k;
+        const pz = z1 + (z2 - z1) * k;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.05, 0.32), m.woodDark);
+        post.position.set(px, 0.525, pz);
+        post.castShadow = true;
+        this.scene.add(post);
+        if (i < count) {
+          const segLen = len / count;
+          const mx = px + (x2 - x1) / (count * 2);
+          const mz = pz + (z2 - z1) / (count * 2);
+          [0.38, 0.78].forEach((ry) => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, segLen), m.wood);
+            rail.position.set(mx, ry, mz);
+            rail.rotation.y = ang;
+            rail.castShadow = true;
+            this.scene.add(rail);
+          });
+        }
+      }
+    };
+    addFenceEdge(-67, -54, 67, -54);
+    addFenceEdge(-67, 54, 67, 54);
+    addFenceEdge(-67, -54, -67, 54);
+    addFenceEdge(67, -54, 67, 54);
+
+    // Rolling perimeter hills pushed cleanly OUTSIDE the fenced meadow + solid sphere colliders!
     const hillGeo = new THREE.SphereGeometry(1, 20, 14);
     const hills = [
-      [-76, -68, 30, 17, 22, m.hillGreen], [-18, -78, 38, 22, 22, m.hillClay],
-      [38, -76, 34, 19, 22, m.hillGreen], [86, -46, 26, 16, 30, m.hillClay],
-      [90, 12, 26, 15, 34, m.hillGreen], [76, 62, 30, 16, 22, m.hillClay],
-      [-88, 10, 26, 17, 34, m.hillClay], [-76, 62, 30, 16, 22, m.hillGreen],
-      [0, 78, 46, 12, 18, m.hillGreen],
+      [-86, -78, 26, 17, 20, m.hillGreen], [-22, -84, 34, 22, 20, m.hillClay],
+      [38, -84, 32, 19, 20, m.hillGreen], [96, -48, 22, 16, 26, m.hillClay],
+      [96, 12, 22, 15, 30, m.hillGreen], [86, 72, 26, 16, 20, m.hillClay],
+      [-96, 10, 22, 17, 30, m.hillClay], [-86, 72, 26, 16, 20, m.hillGreen],
+      [0, 84, 42, 13, 18, m.hillGreen],
     ];
     for (const [x, z, rx, ry, rz, mat] of hills) {
       const h = new THREE.Mesh(hillGeo, mat);
@@ -771,7 +877,23 @@ export class TrackWorld {
       h.receiveShadow = true;
       h.frustumCulled = false;
       this.scene.add(h);
+
+      this.physics.addStaticSphere({
+        radius: Math.min(rx, rz) * 0.92,
+        position: { x, y: -ry * 0.2, z },
+      });
     }
+
+    const shadowGeo = new THREE.CircleGeometry(1.5, 16);
+    shadowGeo.rotateX(-Math.PI * 0.5);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: '#2e4220',
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
 
     const makeTree = (type, s) => {
       const g = new THREE.Group();
@@ -779,6 +901,12 @@ export class TrackWorld {
       trunk.position.y = 0.9 * s;
       trunk.castShadow = true;
       g.add(trunk);
+
+      const contact = new THREE.Mesh(shadowGeo, shadowMat);
+      contact.position.y = 0.035;
+      contact.scale.setScalar(s);
+      g.add(contact);
+
       if (type === 'pine') {
         const mat = Math.random() > 0.35 ? m.foliageGreen : m.foliageWarm;
         for (let k = 0; k < 3; k++) {
@@ -800,16 +928,23 @@ export class TrackWorld {
     const treeCoords = [
       [-14, 0, 'pine', 1.15], [-20, -14, 'round', 1.08], [16, -14, 'pine', 1.12],
       [25, -2, 'round', 1.08], [30, 12, 'autumn', 1.0], [-30, 4, 'round', 1.0],
-      [-70, -34, 'pine', 1.35], [-72, 22, 'autumn', 1.3], [-60, 48, 'round', 1.25],
-      [70, -32, 'pine', 1.38], [72, 22, 'autumn', 1.25], [60, 48, 'round', 1.28],
-      [-38, -60, 'pine', 1.35], [40, -60, 'round', 1.25], [0, -64, 'autumn', 1.35],
-      [-26, 54, 'pine', 1.28], [26, 54, 'round', 1.28],
+      [-62, -34, 'pine', 1.25], [-62, 22, 'autumn', 1.2], [-56, 46, 'round', 1.2],
+      [62, -32, 'pine', 1.25], [62, 22, 'autumn', 1.2], [56, 46, 'round', 1.22],
+      [-38, -50, 'pine', 1.22], [40, -50, 'round', 1.2], [0, -50, 'autumn', 1.25],
+      [-26, 49, 'pine', 1.2], [26, 49, 'round', 1.2],
     ];
     for (const [x, z, type, s] of treeCoords) {
       const tree = makeTree(type, s);
       tree.position.set(x, 0, z);
       this.scene.add(tree);
       this.swayTrees.push({ obj: tree, phase: Math.random() * Math.PI * 2 });
+
+      // Solid trunk collider so the buggy hits trees cleanly instead of driving through them!
+      this.physics.addStaticCylinder({
+        radius: Math.max(0.45, 0.42 * s),
+        height: 4.5,
+        position: { x, y: 2.25, z },
+      });
     }
 
     const cloudMat = new THREE.MeshStandardMaterial({ color: '#fff9ef', roughness: 0.96 });

@@ -75,7 +75,7 @@ export class HUD {
                 <div class="nitro-fill" id="hud-nitro"></div>
               </div>
             </div>
-            <div class="stat-chip">Skills <strong id="hud-skills">${this.data.skills.length}</strong></div>
+            <div class="stat-chip">Skills <strong id="hud-skills">0/${this.data.skills.length}</strong></div>
             <button class="pill-btn theme-btn" id="btn-theme" type="button" title="Toggle Day/Night (L)">
               ${isNight ? '☀ Day' : '🌙 Night'}
             </button>
@@ -275,9 +275,10 @@ export class HUD {
     this.soundBtn.textContent = enabled ? 'Sound On' : 'Muted';
   }
 
-  updateTelemetry(speed, nitro) {
+  updateTelemetry(speed, nitro, discoveredCount) {
     this.speedEl.textContent = `${Math.round(speed * 3.6)}`;
     this.nitroEl.style.width = `${Math.round(nitro)}%`;
+    this.skillsEl.textContent = `${discoveredCount}/${this.data.skills.length}`;
   }
 
   updatePrompt(station) {

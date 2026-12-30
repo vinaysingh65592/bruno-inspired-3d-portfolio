@@ -14,7 +14,7 @@ import {
 const TABS = [
   { id: 'intro', label: '1. Objective & Intro' },
   { id: 'profile', label: '2. Profile & Contact' },
-  { id: 'skills', label: '3. Skills Grid' },
+  { id: 'skills', label: '3. Skill Billboards' },
   { id: 'projects', label: '4. Project Slides' },
   { id: 'experience', label: '5. Experience & Honors' },
   { id: 'education', label: '6. Education Slides' },
@@ -244,8 +244,8 @@ export class AdminPanel {
     main.innerHTML = `
       <div class="admin-section-head">
         <div>
-          <h2>Skills (${list.length} Technologies)</h2>
-          <p class="admin-desc">Reorder, add, or edit skills shown inside the Skills Arena 3D showcase stage grid and category spotlight slides.</p>
+          <h2>Skill Billboards (${list.length} Sequential Signs)</h2>
+          <p class="admin-desc">Reorder, add, or edit the sequential roadside billboards leading into the Skills Arena and the arena grid slide.</p>
         </div>
         <button type="button" class="admin-btn primary" id="add-skill">+ Add Skill</button>
       </div>

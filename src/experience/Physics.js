@@ -61,14 +61,14 @@ export class Physics {
     groundBody.updateAABB();
     this.world.addBody(groundBody);
 
-    // Solid outer perimeter walls enclosing the entire circuit & 3D resume galleries
-    const boundX = 82;
-    const boundZ = 68;
+    // Solid outer perimeter walls enclosing the drivable meadow well BEFORE the mountains
+    const boundX = 68;
+    const boundZ = 55;
     const walls = [
-      { pos: [0, 3, -boundZ], half: [boundX + 2, 4, 1.2] },
-      { pos: [0, 3, boundZ], half: [boundX + 2, 4, 1.2] },
-      { pos: [-boundX, 3, 0], half: [1.2, 4, boundZ + 2] },
-      { pos: [boundX, 3, 0], half: [1.2, 4, boundZ + 2] },
+      { pos: [0, 3, -boundZ], half: [boundX + 2, 5, 1.4] },
+      { pos: [0, 3, boundZ], half: [boundX + 2, 5, 1.4] },
+      { pos: [-boundX, 3, 0], half: [1.4, 5, boundZ + 2] },
+      { pos: [boundX, 3, 0], half: [1.4, 5, boundZ + 2] },
     ];
     for (const w of walls) {
       const body = new CANNON.Body({
@@ -159,6 +159,30 @@ export class Physics {
     body.position.set(position.x, position.y, position.z);
     if (quaternion) body.quaternion.set(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
     else if (rotationY) body.quaternion.setFromEuler(0, rotationY, 0);
+    body.updateAABB();
+    this.world.addBody(body);
+    return body;
+  }
+
+  addStaticCylinder({ radius, height, position }) {
+    const body = new CANNON.Body({
+      type: CANNON.Body.STATIC,
+      shape: new CANNON.Cylinder(radius, radius, height, 8),
+      material: this.groundMaterial,
+    });
+    body.position.set(position.x, position.y, position.z);
+    body.updateAABB();
+    this.world.addBody(body);
+    return body;
+  }
+
+  addStaticSphere({ radius, position }) {
+    const body = new CANNON.Body({
+      type: CANNON.Body.STATIC,
+      shape: new CANNON.Sphere(radius),
+      material: this.groundMaterial,
+    });
+    body.position.set(position.x, position.y, position.z);
     body.updateAABB();
     this.world.addBody(body);
     return body;
@@ -305,6 +329,13 @@ export class Physics {
 
     // Prevent jitter / wild tumbling
     this._clampAngularVelocity(this.chassisBody, 4.2);
+
+    // Anti-underground safety guard: chassis can never sink or tunnel beneath the floor
+    if (this.chassisBody.position.y < 0.36) {
+      this.chassisBody.position.y = 0.78;
+      if (this.chassisBody.velocity.y < 0) this.chassisBody.velocity.y = 0;
+      this.chassisBody.updateAABB();
+    }
 
     // Auto-upright recovery if chassis lands upside down
     const up = new CANNON.Vec3(0, 1, 0);
