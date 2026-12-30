@@ -13,18 +13,22 @@ export class Renderer {
       powerPreference: 'high-performance',
     });
 
-    this.instance.setPixelRatio(this.sizes.pixelRatio);
+    this.instance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2));
     this.instance.setSize(this.sizes.width, this.sizes.height);
     this.instance.outputColorSpace = THREE.SRGBColorSpace;
     this.instance.toneMapping = THREE.ACESFilmicToneMapping;
-    this.instance.toneMappingExposure = 1.06;
+    this.instance.toneMappingExposure = 1.05;
     this.instance.shadowMap.enabled = true;
     this.instance.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   resize() {
-    this.instance.setPixelRatio(this.sizes.pixelRatio);
+    this.instance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2));
     this.instance.setSize(this.sizes.width, this.sizes.height);
+  }
+
+  setExposure(value) {
+    this.instance.toneMappingExposure = value;
   }
 
   render() {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PORTFOLIO } from '../config/portfolio.js';
+import { loadPortfolioData } from '../config/storage.js';
 import { Sizes } from './Sizes.js';
 import { Time } from './Time.js';
 import { Camera } from './Camera.js';
@@ -9,14 +9,14 @@ import { AudioEngine } from './Audio.js';
 import { Physics } from './Physics.js';
 import { createMaterials } from './world/Materials.js';
 import { Lighting } from './world/Lighting.js';
-import { Environment } from './world/Environment.js';
 import { BuggyVisual } from './world/Buggy.js';
-import { Zones } from './world/Zones.js';
+import { TrackWorld } from './world/TrackWorld.js';
 import { Particles } from './world/Particles.js';
 import { HUD } from '../ui/HUD.js';
 
 export class Experience {
   constructor(canvas, uiRoot) {
+    this.data = loadPortfolioData();
     this.canvas = canvas;
     this.scene = new THREE.Scene();
 
@@ -28,110 +28,160 @@ export class Experience {
     this.audio = new AudioEngine();
 
     this.materials = createMaterials();
-    this.lighting = new Lighting(this.scene);
-    this.environment = new Environment(this.scene, this.materials);
+    this.lighting = new Lighting(
+      this.scene,
+      this.renderer,
+      this.data.trackSettings.defaultTheme || 'day'
+    );
     this.particles = new Particles(this.scene);
 
-    this.physics = new Physics((strength) => {
-      const norm = Math.min(strength / 10, 1.3);
+    this.physics = new Physics((strength, body, pos) => {
+      const norm = Math.min(strength / 9.5, 1.35);
       this.audio.playImpact(norm);
-      if (strength > 5.5) this.camera.addShake(norm * 0.25);
+      if (strength > 5.0) this.camera.addShake(norm * 0.22);
+
+      // Burst wood splinters when hitting destructible crates firmly
+      if (strength > 4.2 && body) {
+        const hitBox = this.physics.destructibleBoxes.find((d) => d.body === body);
+        if (hitBox) {
+          this.particles.burst(pos, 16, true);
+        }
+      }
     });
 
     this.buggy = new BuggyVisual(this.scene, this.materials);
-    this.zones = new Zones(this.scene, this.materials, this.physics);
+    this.world = new TrackWorld(this.scene, this.materials, this.physics, this.data);
 
-    this.goals = 0;
+    // Position buggy at Start Plaza facing straight down the circuit toward Skills Arena
+    const startSt = this.world.stations.find((s) => s.id === 'start');
+    if (startSt) {
+      this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
+    }
+
+    this.started = false;
+    this.hornPulse = 0;
     this.dustTimer = 0;
     this.skidTimer = 0;
-    this.hornPulse = 0;
-    this.activeZone = null;
-    this.started = false;
+    this.activeStation = null;
+    this.dismissedStationId = null;
+    this.stopHoldTimer = 0;
 
-    this.hud = new HUD(uiRoot, {
-      onStart: () => {
-        this.started = true;
-        this.camera.introDone = true;
-        this.audio.unlock();
-        this.audio.playHorn();
-        this.hornPulse = 1;
+    this.hud = new HUD(
+      uiRoot,
+      this.data,
+      {
+        curve: this.world.curve,
+        stations: this.world.stations,
+        skillBillboards: this.world.skillBillboards,
       },
-      onGoZone: (key) => {
-        const z = PORTFOLIO.zones[key];
-        if (!z) return;
-        this.started = true;
-        this.camera.introDone = true;
-        this.audio.unlock();
-        this.physics.teleport(z.x, z.z, z.rotY || 0);
-        this.audio.playReset();
-        this.hud.showToast(`Arrived at ${z.label}`);
-      },
-      onTeleport: (x, z) => {
-        this.started = true;
-        this.camera.introDone = true;
-        this.audio.unlock();
-        this.physics.teleport(x, z, 0);
-        this.audio.playReset();
-      },
-      onCycleCamera: () => {
-        const mode = this.camera.cycleMode();
-        this.hud.setCameraLabel(mode);
-        this.hud.showToast(`Camera: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
-      },
-      onToggleSound: () => {
-        this.audio.unlock();
-        const enabled = this.audio.toggle();
-        this.hud.setSoundLabel(enabled);
-      },
-      onReset: (toPlaza = false) => {
-        this.audio.unlock();
-        if (toPlaza) {
-          this.physics.teleport(0, 22, 0);
-          this.hud.showToast('Respawned at Plaza');
-        } else {
-          this.physics.uprightInPlace();
-        }
-        this.audio.playReset();
-      },
-      onInteract: () => this._triggerZoneAction(),
-      onModalToggle: (isOpen, project) => {
-        this.input.setBlocked(isOpen);
-        if (isOpen && project) {
-          // Glide camera softly toward the selected 3D billboard in the background!
-          const p = project.position;
-          const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(
-            new THREE.Vector3(0, 1, 0),
-            project.rotationY
-          );
-          const target = new THREE.Vector3(p.x, 3.0, p.z);
-          const camPos = target.clone().addScaledVector(forward, 11).add(new THREE.Vector3(0, 2.2, 0));
-          this.camera.setFocus(camPos, target);
-        } else if (!isOpen) {
-          this.camera.setFocus(null, null);
-        }
-      },
-      onTouchStick: (active, x, y) => {
-        if (!this.started) {
+      {
+        onStart: () => {
           this.started = true;
           this.camera.introDone = true;
-          this.hud.dismissWelcome();
-        }
-        this.audio.unlock();
-        this.input.touch.active = active;
-        this.input.touch.x = x;
-        this.input.touch.y = y;
-      },
-      onTouchAction: (name, pressed) => {
-        this.audio.unlock();
-        this.input.touch[name] = pressed;
-      },
-    });
+          this.audio.unlock();
+          this.audio.playHorn();
+          this.hornPulse = 1;
+        },
+        onGoStation: (stationId) => {
+          const st = this.world.stations.find((s) => s.id === stationId);
+          if (!st) return;
+          this.started = true;
+          this.camera.introDone = true;
+          this.audio.unlock();
+          this.physics.teleport(st.spawnX, st.spawnZ, st.spawnRotY);
+          this.audio.playArrivalChime();
+          this.dismissedStationId = st.id;
+          this.hud.openStationDrawer(st);
+        },
+        onTeleport: (x, z) => {
+          this.started = true;
+          this.camera.introDone = true;
+          this.audio.unlock();
+          this.physics.teleport(x, z, 0);
+          this.audio.playReset();
+        },
+        onToggleTheme: () => {
+          const next = this.lighting.isNight() ? 'day' : 'night';
+          this.lighting.setMode(next);
+          this.hud.setNightMode(next === 'night');
+          this.hud.showToast(next === 'night' ? 'Night Mode — Headlights ON' : 'Day Mode');
+        },
+        onCycleCamera: () => {
+          const mode = this.camera.cycleMode();
+          this.hud.setCameraLabel(mode);
+          this.hud.showToast(`Camera: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
+        },
+        onToggleSound: () => {
+          this.audio.unlock();
+          const enabled = this.audio.toggle();
+          this.hud.setSoundLabel(enabled);
+        },
+        onReset: (toStart = false) => {
+          this.audio.unlock();
+          if (toStart && startSt) {
+            this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
+            this.hud.showToast('Back at Start Plaza');
+          } else {
+            this.physics.uprightInPlace();
+          }
+          this.audio.playReset();
+        },
+        onInteract: () => {
+          if (this.activeStation) {
+            this.audio.unlock();
+            this.audio.playArrivalChime();
+            this.hud.openStationDrawer(this.activeStation);
+          }
+        },
+        onHorn: () => {
+          this.audio.unlock();
+          this.audio.playHorn();
+          this.hornPulse = 1;
+        },
+        onDrawerToggle: (isOpen, station) => {
+          this.input.setBlocked(isOpen);
+          if (!isOpen && station) {
+            this.dismissedStationId = station.id;
+            this.camera.setFocus(null, null);
+          } else if (isOpen && station) {
+            const target = new THREE.Vector3(station.x, 1.4, station.z);
+            const camPos = target.clone().add(new THREE.Vector3(10, 8, 13));
+            this.camera.setFocus(camPos, target);
+          }
+        },
+        onTouchStick: (active, x, y) => {
+          if (!this.started) {
+            this.started = true;
+            this.camera.introDone = true;
+            this.hud.dismissWelcome();
+          }
+          this.audio.unlock();
+          this.input.touch.active = active;
+          this.input.touch.x = x;
+          this.input.touch.y = y;
+        },
+        onTouchAction: (name, pressed) => {
+          this.audio.unlock();
+          this.input.touch[name] = pressed;
+        },
+      }
+    );
 
+    this.hud.setCameraLabel(this.camera.mode);
     this._bindShortcuts();
+
     this.sizes.onResize(() => {
       this.camera.resize();
       this.renderer.resize();
     });
+
+    // Reload live if /admin updates localStorage in another tab
+    this._onStorage = (e) => {
+      if (e.key && e.key.includes('vinay_circuit_portfolio')) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener('storage', this._onStorage);
 
     this._raf = null;
     this._loop = () => {
@@ -143,6 +193,15 @@ export class Experience {
   }
 
   _bindShortcuts() {
+    this.input.onAction('driveKey', () => {
+      if (!this.started) {
+        this.started = true;
+        this.camera.introDone = true;
+        this.hud.dismissWelcome();
+        this.audio.unlock();
+      }
+    });
+
     this.input.onAction('interact', () => {
       if (!this.started) {
         this.started = true;
@@ -151,17 +210,26 @@ export class Experience {
         this.audio.unlock();
         return;
       }
-      this._triggerZoneAction();
+      if (this.activeStation) {
+        this.audio.unlock();
+        this.audio.playArrivalChime();
+        this.hud.openStationDrawer(this.activeStation);
+      }
     });
 
     this.input.onAction('escape', () => {
-      if (this.hud.isModalOpen()) this.hud.closeModal();
+      if (this.hud.isDrawerOpen()) this.hud.closeDrawer();
     });
 
     this.input.onAction('reset', (shift) => {
       this.audio.unlock();
-      if (shift) this.physics.teleport(0, 22, 0);
-      else this.physics.uprightInPlace();
+      const startSt = this.world.stations.find((s) => s.id === 'start');
+      if (shift && startSt) {
+        this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
+        this.hud.showToast('Respawned at Start Plaza');
+      } else {
+        this.physics.uprightInPlace();
+      }
       this.audio.playReset();
     });
 
@@ -182,48 +250,20 @@ export class Experience {
       this.hud.setSoundLabel(enabled);
     });
 
-    this.input.onAction('modalNext', () => this.hud.stepProject(1));
-    this.input.onAction('modalPrev', () => this.hud.stepProject(-1));
-
-    // Clicking or driving right away dismisses the intro card seamlessly
-    window.addEventListener('keydown', (e) => {
-      if (
-        !this.started &&
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
-          e.code
-        )
-      ) {
-        this.started = true;
-        this.camera.introDone = true;
-        this.hud.dismissWelcome();
-        this.audio.unlock();
-      }
+    this.input.onAction('theme', () => {
+      const next = this.lighting.isNight() ? 'day' : 'night';
+      this.lighting.setMode(next);
+      this.hud.setNightMode(next === 'night');
+      this.hud.showToast(next === 'night' ? 'Night Mode — Headlights ON' : 'Day Mode');
     });
-  }
 
-  _triggerZoneAction() {
-    if (!this.activeZone) return;
-    this.audio.unlock();
-    const z = this.activeZone;
-    if (z.type === 'project') {
-      this.audio.playChime(1.0);
-      this.hud.openProjectModal(z.project.id);
-    } else if (z.type === 'about') {
-      this.audio.playChime(1.12);
-      this.hud.openAboutModal();
-    } else if (z.type === 'contact') {
-      this.audio.playChime(0.92);
-      this.hud.openContactModal();
-    } else if (z.type === 'resetPins') {
-      this.zones.resetBowlingPins();
-      this.audio.playReset();
-      this.hud.showToast('Bowling pins reset!');
-    }
+    this.input.onAction('slideNext', () => this.hud.stepSlide(1));
+    this.input.onAction('slidePrev', () => this.hud.stepSlide(-1));
   }
 
   _update(dt, elapsed) {
     const state = this.input.getState();
-    this.physics.applyControls(state);
+    this.physics.applyControls(state, dt);
     const wheelTransforms = this.physics.step(dt);
 
     const cp = this.physics.chassisBody.position;
@@ -233,34 +273,37 @@ export class Experience {
 
     if (this.hornPulse > 0) this.hornPulse = Math.max(0, this.hornPulse - dt * 2.2);
 
+    const buggyPos = new THREE.Vector3(cp.x, cp.y, cp.z);
+    const buggyQuat = new THREE.Quaternion(cq.x, cq.y, cq.z, cq.w);
+
+    const nightFactor = this.lighting.update(dt, buggyPos);
+
     this.buggy.sync(
       cp,
       cq,
       wheelTransforms,
-      { ...state, speed, forwardSign },
+      { ...state, speed, forwardSign, isBoosting: this.physics.isBoosting },
       elapsed,
+      nightFactor,
       this.hornPulse
     );
 
-    const buggyPos = new THREE.Vector3(cp.x, cp.y, cp.z);
-    const buggyQuat = new THREE.Quaternion(cq.x, cq.y, cq.z, cq.w);
-
-    // Emit playful tire dust puffs & drift skid marks
+    // Dust puffs & handbrake drift skids
     this.dustTimer += dt;
     this.skidTimer += dt;
-    if (speed > 2.2 && this.dustTimer > (state.boost ? 0.035 : 0.068)) {
+    if (speed > 2.2 && this.dustTimer > (this.physics.isBoosting ? 0.032 : 0.065)) {
       this.dustTimer = 0;
       const rearL = wheelTransforms[2]?.position;
       const rearR = wheelTransforms[3]?.position;
-      const col = state.boost ? '#ffd285' : '#f1dfc2';
-      if (rearL && rearL.y < 0.72) this.particles.spawnDust(rearL.x, rearL.y - 0.16, rearL.z, col, state.boost ? 0.95 : 0.7);
-      if (rearR && rearR.y < 0.72) this.particles.spawnDust(rearR.x, rearR.y - 0.16, rearR.z, col, state.boost ? 0.95 : 0.7);
+      const col = this.physics.isBoosting ? '#ffd285' : '#f1dfc2';
+      if (rearL && rearL.y < 0.72) this.particles.spawnDust(rearL.x, rearL.y - 0.16, rearL.z, col, this.physics.isBoosting ? 0.95 : 0.68);
+      if (rearR && rearR.y < 0.72) this.particles.spawnDust(rearR.x, rearR.y - 0.16, rearR.z, col, this.physics.isBoosting ? 0.95 : 0.68);
     }
 
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(buggyQuat);
     const yaw = Math.atan2(-fwd.x, -fwd.z);
 
-    if (state.brake && speed > 4.5 && this.skidTimer > 0.045) {
+    if (state.brake && speed > 4.2 && this.skidTimer > 0.04) {
       this.skidTimer = 0;
       const rearL = wheelTransforms[2]?.position;
       const rearR = wheelTransforms[3]?.position;
@@ -268,44 +311,60 @@ export class Experience {
       if (rearR && rearR.y < 0.72) this.particles.spawnSkid(rearR.x, rearR.z, yaw);
     }
 
-    // Update world systems
-    this.environment.update(dt, elapsed);
     this.particles.update(dt, elapsed);
-    this.lighting.update(buggyPos);
 
-    const nearestZone = this.zones.update(dt, elapsed, buggyPos, (eventType, pos) => {
-      if (eventType === 'boostRing') {
+    const nearestStation = this.world.update(dt, elapsed, buggyPos, nightFactor, (type, payload) => {
+      if (type === 'skill') {
+        this.audio.playSkillChime(payload.index);
+        this.hud.showToast(`Skill ${payload.index + 1}/${this.data.skills.length}: ${payload.skill.name}`);
+      } else if (type === 'boostRing') {
         this.physics.boostPulse(13.5);
-        this.audio.playChime(1.25);
-        this.particles.burstConfetti(pos, 18);
-        this.hud.showToast('Boost Ring!');
-      } else if (eventType === 'goal') {
-        this.goals += 1;
-        this.audio.playCelebration();
-        this.particles.burstConfetti(pos, 56);
-        this.hud.showToast(`GOAL! (${this.goals})`);
-      } else if (eventType === 'strike') {
-        this.audio.playCelebration();
-        this.particles.burstConfetti(pos, 48);
-        this.hud.showToast('STRIKE! Hit green pad to reset');
+        this.audio.playArrivalChime();
+        this.particles.burst(payload, 24, false);
+        this.hud.showToast('Jump Boost!');
       }
     });
 
-    this.activeZone = nearestZone;
-    this.hud.updatePrompt(nearestZone);
-    this.hud.updateStats(speed, this.goals);
-    this.hud.renderMinimap(buggyPos, yaw);
-
-    if (this.started) {
-      this.audio.updateEngine(speed, state.throttle, state.boost && state.throttle > 0.1);
+    // Clear dismissed cooldown once player leaves that station's ring
+    if (!nearestStation || nearestStation.id !== this.dismissedStationId) {
+      if (!nearestStation) this.dismissedStationId = null;
     }
 
-    this.camera.update(dt, buggyPos, buggyQuat, cv, speed, state.boost, elapsed);
+    // Smooth auto-open drawer when stopping inside a glowing parking ring
+    if (
+      this.started &&
+      nearestStation &&
+      !this.hud.isDrawerOpen() &&
+      this.data.trackSettings.autoOpenDrawer &&
+      nearestStation.id !== this.dismissedStationId &&
+      speed < 2.4
+    ) {
+      this.stopHoldTimer += dt;
+      if (this.stopHoldTimer > 0.45) {
+        this.stopHoldTimer = 0;
+        this.audio.playArrivalChime();
+        this.hud.openStationDrawer(nearestStation);
+      }
+    } else {
+      this.stopHoldTimer = 0;
+    }
+
+    this.activeStation = nearestStation;
+    this.hud.updatePrompt(nearestStation);
+    this.hud.updateTelemetry(speed, this.physics.nitro, this.world.discoveredSkills.size);
+    this.hud.renderMinimap(buggyPos, yaw, this.world.discoveredSkills, this.lighting.isNight());
+
+    if (this.started) {
+      this.audio.updateEngine(speed, state.throttle, this.physics.isBoosting);
+    }
+
+    this.camera.update(dt, buggyPos, buggyQuat, cv, speed, this.physics.isBoosting, elapsed);
     this.renderer.render();
   }
 
   dispose() {
     if (this._raf) cancelAnimationFrame(this._raf);
+    window.removeEventListener('storage', this._onStorage);
     this.sizes.dispose();
     this.input.dispose();
     this.audio.dispose();

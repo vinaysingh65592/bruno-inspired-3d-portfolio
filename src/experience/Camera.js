@@ -6,21 +6,21 @@ export class Camera {
     this.modes = ['diorama', 'chase', 'overview'];
     this.modeIndex = 0;
 
+    // Wide near/far range so nothing ever clips or vanishes when zooming or backing away
     this.instance = new THREE.PerspectiveCamera(
-      40,
+      42,
       this.sizes.width / this.sizes.height,
       0.5,
-      260
+      1200
     );
 
-    this.currentPos = new THREE.Vector3(6, 17, 41);
-    this.currentTarget = new THREE.Vector3(0, 1.5, 16);
+    this.currentPos = new THREE.Vector3(0, 16, 56);
+    this.currentTarget = new THREE.Vector3(2, 1.5, 34);
     this.instance.position.copy(this.currentPos);
     this.instance.lookAt(this.currentTarget);
 
     this.focusOverride = null;
     this.shakeAmount = 0;
-    this.introProgress = 0;
     this.introDone = false;
 
     this._desiredPos = new THREE.Vector3();
@@ -55,7 +55,7 @@ export class Camera {
   }
 
   addShake(amount) {
-    this.shakeAmount = Math.min(this.shakeAmount + amount, 0.7);
+    this.shakeAmount = Math.min(this.shakeAmount + amount, 0.55);
   }
 
   resize() {
@@ -64,67 +64,62 @@ export class Camera {
   }
 
   update(dt, buggyPos, buggyQuat, buggyVel, speed, boosting, elapsed) {
-    // Project focus zoom-in overrides follow camera smoothly
     if (this.focusOverride) {
       this._desiredPos.copy(this.focusOverride.position);
       this._desiredTarget.copy(this.focusOverride.target);
     } else if (!this.introDone) {
-      // Gentle elevated showcase drift before the user hits Drive In
-      const sway = Math.sin(elapsed * 0.35) * 3.5;
-      this._desiredPos.set(buggyPos.x + 8 + sway, buggyPos.y + 13.5, buggyPos.z + 18.5);
-      this._desiredTarget.set(buggyPos.x, buggyPos.y + 1.2, buggyPos.z - 9);
+      // Sweeping elevated diorama vista behind Start Plaza
+      const sway = Math.sin(elapsed * 0.28) * 6;
+      this._desiredPos.set(buggyPos.x - 10 + sway, buggyPos.y + 18, buggyPos.z + 25);
+      this._desiredTarget.set(buggyPos.x + 8, buggyPos.y + 1.5, buggyPos.z - 8);
     } else {
       const mode = this.mode;
       this._velVec.set(buggyVel.x, 0, buggyVel.z);
-      const speedNorm = Math.min(speed / 22, 1);
+      const speedNorm = Math.min(speed / 24, 1);
 
       if (mode === 'diorama') {
-        // Iconic elevated sunlit 3/4 view — North stays up, East stays right
-        const zoomOut = speedNorm * 4.5 + (boosting ? 2.4 : 0);
-        const leadX = THREE.MathUtils.clamp(this._velVec.x * 0.28, -4.5, 4.5);
-        const leadZ = THREE.MathUtils.clamp(this._velVec.z * 0.28, -4.5, 4.5);
+        const zoomOut = speedNorm * 5.0 + (boosting ? 2.6 : 0);
+        const leadX = THREE.MathUtils.clamp(this._velVec.x * 0.34, -5.5, 5.5);
+        const leadZ = THREE.MathUtils.clamp(this._velVec.z * 0.34, -5.5, 5.5);
 
         this._desiredTarget.set(
-          buggyPos.x + leadX * 0.7,
+          buggyPos.x + leadX * 0.72,
           buggyPos.y + 0.9,
-          buggyPos.z + leadZ * 0.7 - 1.2
+          buggyPos.z + leadZ * 0.72
         );
         this._desiredPos.set(
-          buggyPos.x + 4.5 + leadX * 0.4,
-          buggyPos.y + 14.5 + zoomOut * 0.65,
-          buggyPos.z + 20.5 + zoomOut
+          buggyPos.x + 3.5 + leadX * 0.35,
+          buggyPos.y + 15.5 + zoomOut * 0.7,
+          buggyPos.z + 22.5 + zoomOut * 1.15
         );
       } else if (mode === 'chase') {
-        // Dynamic lower behind-the-buggy camera using local -Z forward
         this._forwardVec.set(0, 0, -1).applyQuaternion(buggyQuat);
         this._forwardVec.y = 0;
         if (this._forwardVec.lengthSq() > 0.001) this._forwardVec.normalize();
 
-        const dist = 10.5 + speedNorm * 2.5 + (boosting ? 1.5 : 0);
+        const dist = 11.2 + speedNorm * 2.8 + (boosting ? 1.8 : 0);
         this._desiredTarget.set(
-          buggyPos.x + this._forwardVec.x * 3.5,
+          buggyPos.x + this._forwardVec.x * 4.0,
           buggyPos.y + 1.6,
-          buggyPos.z + this._forwardVec.z * 3.5
+          buggyPos.z + this._forwardVec.z * 4.0
         );
         this._desiredPos.set(
           buggyPos.x - this._forwardVec.x * dist,
-          buggyPos.y + 5.8 + speedNorm * 1.2,
+          buggyPos.y + 5.6 + speedNorm * 1.2,
           buggyPos.z - this._forwardVec.z * dist
         );
       } else {
-        // Overview bird's-eye angle for admiring the full diorama
-        this._desiredTarget.set(buggyPos.x * 0.45, 0.5, buggyPos.z * 0.45 - 2);
-        this._desiredPos.set(buggyPos.x * 0.45 + 10, 42, buggyPos.z * 0.45 + 36);
+        // High panoramic circuit view (well inside far = 1200!)
+        this._desiredTarget.set(buggyPos.x * 0.25, 0.5, buggyPos.z * 0.25);
+        this._desiredPos.set(buggyPos.x * 0.25 + 6, 62, buggyPos.z * 0.25 + 62);
       }
     }
 
-    // Smooth exponential damping (frame-rate independent)
-    const smooth = this.focusOverride ? 4.2 : this.introDone ? 5.2 : 2.2;
+    const smooth = this.focusOverride ? 4.4 : this.introDone ? 5.6 : 2.1;
     const t = 1 - Math.exp(-smooth * dt);
     this.currentPos.lerp(this._desiredPos, t);
     this.currentTarget.lerp(this._desiredTarget, t);
 
-    // Subtle impact screen shake
     let sx = 0;
     let sy = 0;
     if (this.shakeAmount > 0.004) {
@@ -142,8 +137,7 @@ export class Camera {
     );
     this.instance.lookAt(this.currentTarget);
 
-    // Slight dynamic FOV punch while boosting
-    const targetFov = this.focusOverride ? 36 : boosting && speed > 4 ? 46 : 40;
+    const targetFov = this.focusOverride ? 38 : boosting && speed > 4 ? 48 : 42;
     if (Math.abs(this.instance.fov - targetFov) > 0.05) {
       this.instance.fov = THREE.MathUtils.lerp(this.instance.fov, targetFov, 1 - Math.exp(-5 * dt));
       this.instance.updateProjectionMatrix();

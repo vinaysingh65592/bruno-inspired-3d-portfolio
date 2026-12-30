@@ -9,7 +9,6 @@ export class Input {
       boost: false,
     };
 
-    /** Analog joystick input for mobile / touch devices (-1..1) */
     this.touch = {
       active: false,
       x: 0,
@@ -24,7 +23,7 @@ export class Input {
     this._onKeyDown = (e) => {
       const code = e.code;
       const targetTag = e.target?.tagName?.toLowerCase();
-      if (targetTag === 'input' || targetTag === 'textarea') return;
+      if (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') return;
 
       if (code === 'Escape') {
         this._emit('escape');
@@ -36,15 +35,18 @@ export class Input {
         return;
       }
 
-      if (this.blocked) {
-        if (code === 'ArrowRight' || code === 'KeyD') this._emit('modalNext');
-        if (code === 'ArrowLeft' || code === 'KeyA') this._emit('modalPrev');
+      if (code === 'KeyL') {
+        this._emit('theme');
         return;
       }
 
-      if (
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)
-      ) {
+      if (this.blocked) {
+        if (code === 'ArrowRight' || code === 'KeyD') this._emit('slideNext');
+        if (code === 'ArrowLeft' || code === 'KeyA') this._emit('slidePrev');
+        return;
+      }
+
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
         e.preventDefault();
       }
 
@@ -52,18 +54,22 @@ export class Input {
         case 'KeyW':
         case 'ArrowUp':
           this.keys.forward = true;
+          this._emit('driveKey');
           break;
         case 'KeyS':
         case 'ArrowDown':
           this.keys.backward = true;
+          this._emit('driveKey');
           break;
         case 'KeyA':
         case 'ArrowLeft':
           this.keys.left = true;
+          this._emit('driveKey');
           break;
         case 'KeyD':
         case 'ArrowRight':
           this.keys.right = true;
+          this._emit('driveKey');
           break;
         case 'Space':
           this.keys.brake = true;

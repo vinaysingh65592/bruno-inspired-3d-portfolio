@@ -1,0 +1,835 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+const GLYPHS = {
+  A: ['01110', '10001', '11111', '10001', '10001'],
+  B: ['11110', '10001', '11110', '10001', '11110'],
+  C: ['01111', '10000', '10000', '10000', '01111'],
+  D: ['11110', '10001', '10001', '10001', '11110'],
+  E: ['11111', '10000', '11110', '10000', '11111'],
+  F: ['11111', '10000', '11110', '10000', '10000'],
+  G: ['01111', '10000', '10111', '10001', '01110'],
+  H: ['10001', '10001', '11111', '10001', '10001'],
+  I: ['111', '010', '010', '010', '111'],
+  J: ['00111', '00010', '00010', '10010', '01100'],
+  K: ['10001', '10010', '11100', '10010', '10001'],
+  L: ['10000', '10000', '10000', '10000', '11111'],
+  M: ['10001', '11011', '10101', '10001', '10001'],
+  N: ['10001', '11001', '10101', '10011', '10001'],
+  O: ['01110', '10001', '10001', '10001', '01110'],
+  P: ['11110', '10001', '11110', '10000', '10000'],
+  Q: ['01110', '10001', '10101', '10010', '01101'],
+  R: ['11110', '10001', '11110', '10010', '10001'],
+  S: ['01111', '10000', '01110', '00001', '11110'],
+  T: ['11111', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '01110'],
+  V: ['10001', '10001', '10001', '01010', '00100'],
+  W: ['10001', '10001', '10101', '11011', '10001'],
+  X: ['10001', '01010', '00100', '01010', '10001'],
+  Y: ['10001', '01010', '00100', '00100', '00100'],
+  Z: ['11111', '00010', '00100', '01000', '11111'],
+  ' ': ['00', '00', '00', '00', '00'],
+};
+
+/**
+ * Continuous 3D circuit world driven by portfolio data (editable via /admin):
+ * - Smooth closed CatmullRomCurve3 road ribbon (frustumCulled=false, offset above y=0)
+ * - 6 resume stations with glowing parking rings, sky beacons, and themed 3D monuments
+ * - 9 sequential roadside skill billboards lining the road into the Skills Arena
+ * - Interactive hurdles scaled by hurdleDensity (speed bumps, cones, crates, jump ramp, low barrier gates)
+ * - Track streetlamps, perimeter hills, trees, drifting clouds, knockable infield letters
+ */
+export class TrackWorld {
+  constructor(scene, materials, physics, data) {
+    this.scene = scene;
+    this.materials = materials;
+    this.physics = physics;
+    this.data = data;
+
+    this.stations = [];
+    this.skillBillboards = [];
+    this.emissiveSigns = [];
+    this.lampMats = [];
+    this.lampLights = [];
+    this.beacons = [];
+    this.clouds = [];
+    this.swayTrees = [];
+    this.animatedProps = [];
+    this.boostRings = [];
+    this.discoveredSkills = new Set();
+
+    // Continuous counter-clockwise oval-circuit loop around the diorama
+    this.curve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0, 0, 36),    // t = 0.00 Start Plaza (facing East +X)
+        new THREE.Vector3(24, 0, 36),
+        new THREE.Vector3(44, 0, 26),
+        new THREE.Vector3(48, 0, 4),
+        new THREE.Vector3(46, 0, -14),  // ~Skills Arena
+        new THREE.Vector3(38, 0, -32),
+        new THREE.Vector3(20, 0, -36),  // ~Projects Showcase
+        new THREE.Vector3(0, 0, -36),
+        new THREE.Vector3(-22, 0, -36), // ~Experience & Honors
+        new THREE.Vector3(-42, 0, -28),
+        new THREE.Vector3(-48, 0, -6),  // ~Education Plaza
+        new THREE.Vector3(-46, 0, 18),
+        new THREE.Vector3(-28, 0, 32),  // ~Contact Hub
+        new THREE.Vector3(-12, 0, 36),
+      ],
+      true,
+      'catmullrom',
+      0.45
+    );
+
+    this.roadWidth = 9.4;
+
+    this._buildGround();
+    this._buildCircuitRibbon();
+    this._buildStations();
+    this._buildSkillBillboards();
+    this._buildHurdles();
+    this._buildInfieldLetters();
+    this._buildStreetlamps();
+    this._buildDecor();
+  }
+
+  getStationFrame(t) {
+    const pos = this.curve.getPointAt(((t % 1) + 1) % 1);
+    const tan = this.curve.getTangentAt(((t % 1) + 1) % 1).normalize();
+    // Outward normal pointing away from island center (clockwise-left / right of CCW path)
+    const out = new THREE.Vector3(tan.z, 0, -tan.x).normalize();
+    const rotY = Math.atan2(-tan.x, -tan.z); // chassis forward is local -Z
+    return { pos, tan, out, rotY };
+  }
+
+  _buildGround() {
+    const m = this.materials;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), m.ground);
+    ground.rotation.x = -Math.PI * 0.5;
+    ground.receiveShadow = true;
+    ground.frustumCulled = false;
+    this.scene.add(ground);
+
+    // Subtle tabletop diorama slab edge
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(242, 6, 242), m.hillClay);
+    skirt.position.y = -3.01;
+    skirt.frustumCulled = false;
+    this.scene.add(skirt);
+
+    // Subtle raised infield stunt shortcut strip connecting South Plaza (0, 36) <-> North straight (0, -36)
+    const bypassBorder = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 70), m.roadBorder);
+    bypassBorder.rotation.x = -Math.PI * 0.5;
+    bypassBorder.position.set(0, 0.018, 0);
+    bypassBorder.frustumCulled = false;
+    this.scene.add(bypassBorder);
+
+    const bypass = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 69), m.road);
+    bypass.rotation.x = -Math.PI * 0.5;
+    bypass.position.set(0, 0.026, 0);
+    bypass.receiveShadow = true;
+    bypass.frustumCulled = false;
+    this.scene.add(bypass);
+  }
+
+  _buildCircuitRibbon() {
+    const m = this.materials;
+    const segments = 160;
+    const halfW = this.roadWidth * 0.5;
+    const borderW = halfW + 0.65;
+
+    const buildRibbon = (widthHalf, y, mat) => {
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const p = this.curve.getPointAt(t);
+        const tan = this.curve.getTangentAt(t).normalize();
+        const right = new THREE.Vector3(tan.z, 0, -tan.x).normalize();
+
+        const leftPt = p.clone().addScaledVector(right, -widthHalf);
+        const rightPt = p.clone().addScaledVector(right, widthHalf);
+        positions.push(leftPt.x, y, leftPt.z, rightPt.x, y, rightPt.z);
+        uvs.push(t, 0, t, 1);
+
+        if (i < segments) {
+          const base = i * 2;
+          indices.push(base, base + 2, base + 1);
+          indices.push(base + 1, base + 2, base + 3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+    };
+
+    // Layer heights gently staggered to eliminate z-fighting completely
+    buildRibbon(borderW, 0.016, m.roadBorder);
+    buildRibbon(halfW, 0.025, m.road);
+
+    // Dashed centerline stripes
+    const dashGeo = new THREE.PlaneGeometry(0.28, 2.2);
+    dashGeo.rotateX(-Math.PI * 0.5);
+    const dashCount = 68;
+    for (let i = 0; i < dashCount; i++) {
+      const f = this.getStationFrame(i / dashCount);
+      const dash = new THREE.Mesh(dashGeo, m.roadStripe);
+      dash.position.set(f.pos.x, 0.042, f.pos.z);
+      dash.rotation.y = f.rotY;
+      dash.frustumCulled = false;
+      this.scene.add(dash);
+    }
+
+    // Visual track curb blocks framing curves gently outside the road
+    const curbGeo = new THREE.BoxGeometry(0.55, 0.22, 1.5);
+    for (let i = 0; i < 64; i++) {
+      const t = i / 64;
+      const f = this.getStationFrame(t);
+      const side = i % 2 === 0 ? 1 : -1;
+      const pos = f.pos.clone().addScaledVector(f.out, side * (halfW + 0.85));
+      const curb = new THREE.Mesh(curbGeo, i % 4 < 2 ? m.terracotta : m.cream);
+      curb.position.set(pos.x, 0.11, pos.z);
+      curb.rotation.y = f.rotY;
+      curb.receiveShadow = true;
+      this.scene.add(curb);
+    }
+  }
+
+  _buildStations() {
+    const m = this.materials;
+    const settings = this.data.trackSettings;
+    const showBeacons = settings.showBeacons !== false;
+
+    for (const st of settings.stations) {
+      const f = this.getStationFrame(st.t);
+      const group = new THREE.Group();
+      group.position.set(f.pos.x, 0.055, f.pos.z);
+
+      // Glowing parking ring slightly offset above road
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: st.color,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(4.0, 4.6, 40), ringMat);
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.frustumCulled = false;
+      group.add(ring);
+
+      const discMat = new THREE.MeshBasicMaterial({
+        color: st.color,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(3.98, 40), discMat);
+      disc.rotation.x = -Math.PI * 0.5;
+      disc.frustumCulled = false;
+      group.add(disc);
+
+      // Tall translucent sky beacon beam (frustumCulled = false!)
+      const beaconMat = new THREE.MeshBasicMaterial({
+        color: st.color,
+        transparent: true,
+        opacity: showBeacons ? 0.1 : 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 26, 20, 1, true), beaconMat);
+      beacon.position.y = 13;
+      beacon.frustumCulled = false;
+      beacon.visible = showBeacons;
+      group.add(beacon);
+      this.beacons.push({ mesh: beacon, mat: beaconMat, baseOn: showBeacons });
+
+      this.scene.add(group);
+
+      // Place station monument & illuminated signboard on the outer shoulder
+      const monumentPos = f.pos.clone().addScaledVector(f.out, 8.6);
+      const mon = new THREE.Group();
+      mon.position.set(monumentPos.x, 0, monumentPos.z);
+      // Face toward the road & camera
+      mon.lookAt(f.pos.x, 0, f.pos.z);
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.7, 2.8), m.cream);
+      plinth.position.y = 0.35;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      mon.add(plinth);
+
+      [-2.1, 2.1].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.8, 0.32), m.woodDark);
+        post.position.set(px, 2.1, -0.35);
+        post.castShadow = true;
+        mon.add(post);
+      });
+
+      const signMat = m.createStationSignMaterial(st);
+      this.emissiveSigns.push(signMat);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.72, 0.24), [
+        m.cream, m.cream, m.cream, m.cream, signMat, m.cream,
+      ]);
+      sign.position.set(0, 3.05, -0.25);
+      sign.castShadow = true;
+      mon.add(sign);
+
+      // Unique miniature 3D centerpiece icon atop each station
+      const icon = this._buildStationIcon(st.id, st.color);
+      icon.position.set(0, 5.1, -0.2);
+      mon.add(icon);
+      this.animatedProps.push({ obj: icon, baseY: 5.1, speed: 0.75 });
+
+      this.scene.add(mon);
+
+      // Solid static collision box around monument plinth
+      this.physics.addStaticBox({
+        halfExtents: { x: 2.75, y: 1.8, z: 1.35 },
+        position: { x: monumentPos.x, y: 1.8, z: monumentPos.z },
+        rotationY: mon.rotation.y,
+      });
+
+      this.stations.push({
+        ...st,
+        x: f.pos.x,
+        z: f.pos.z,
+        spawnX: f.pos.x,
+        spawnZ: f.pos.z,
+        spawnRotY: f.rotY,
+        radius: 4.5,
+        ring,
+        disc,
+        pulse: 0,
+      });
+    }
+  }
+
+  _buildStationIcon(id, color) {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.16 });
+    const cream = this.materials.cream;
+
+    if (id === 'start') {
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.25, 4), mat);
+      flag.castShadow = true;
+      group.add(flag);
+    } else if (id === 'skills') {
+      const geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+      [[-0.35, -0.2, 0], [0.35, -0.2, 0], [0, 0.35, 0]].forEach(([x, y, z]) => {
+        const b = new THREE.Mesh(geo, mat);
+        b.position.set(x, y, z);
+        b.castShadow = true;
+        group.add(b);
+      });
+    } else if (id === 'projects') {
+      const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.45, 0.14, 36, 8), mat);
+      knot.castShadow = true;
+      group.add(knot);
+    } else if (id === 'experience') {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.3, 0.72, 12), mat);
+      cup.position.y = 0.2;
+      cup.castShadow = true;
+      group.add(cup);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.28, 0.66), cream);
+      base.position.y = -0.35;
+      group.add(base);
+    } else if (id === 'education') {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 1.15), mat);
+      cap.position.y = 0.2;
+      cap.rotation.y = Math.PI * 0.25;
+      cap.castShadow = true;
+      group.add(cap);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 0.4, 8), cream);
+      head.position.y = -0.05;
+      group.add(head);
+    } else {
+      const env = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.25), cream);
+      env.castShadow = true;
+      group.add(env);
+      const seal = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat);
+      seal.position.z = 0.16;
+      group.add(seal);
+    }
+    return group;
+  }
+
+  /**
+   * Places the 9 sequential roadside skill billboards along the road leading
+   * from Start Plaza (t = 0.00) directly into the Skills Arena (t = 0.24).
+   */
+  _buildSkillBillboards() {
+    const m = this.materials;
+    const skills = this.data.skills || [];
+    if (!skills.length) return;
+
+    const startT = 0.042;
+    const endT = 0.205;
+    const count = skills.length;
+
+    for (let i = 0; i < count; i++) {
+      const skill = skills[i];
+      const t = count === 1 ? (startT + endT) * 0.5 : startT + (i / (count - 1)) * (endT - startT);
+      const f = this.getStationFrame(t);
+      // Place slightly outside alternating shoulders so every sign reads clearly while approaching
+      const side = i % 2 === 0 ? 1 : -1;
+      const dist = this.roadWidth * 0.5 + 2.45;
+      const pos = f.pos.clone().addScaledVector(f.out, side * dist);
+
+      const board = new THREE.Group();
+      board.position.set(pos.x, 0, pos.z);
+      // Angle toward approaching cars (slightly behind current tangent point)
+      const lookTarget = f.pos.clone().addScaledVector(f.tan, -5.5);
+      board.lookAt(lookTarget.x, 0, lookTarget.z);
+
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.35, 0.24), m.woodDark);
+      post.position.y = 1.175;
+      post.castShadow = true;
+      board.add(post);
+
+      const mat = m.createSkillBillboardMaterial(skill, i + 1);
+      this.emissiveSigns.push(mat);
+
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.9, 0.18), [
+        m.cream, m.cream, m.cream, m.cream, mat, m.cream,
+      ]);
+      panel.position.y = 2.65;
+      panel.castShadow = true;
+      board.add(panel);
+
+      // Little glowing status bulb atop each sign (lights up green when passed!)
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: skill.color || '#e0633e',
+        emissive: skill.color || '#e0633e',
+        emissiveIntensity: 0.4,
+        roughness: 0.3,
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bulbMat);
+      bulb.position.y = 3.85;
+      board.add(bulb);
+
+      this.scene.add(board);
+
+      this.physics.addStaticBox({
+        halfExtents: { x: 0.26, y: 1.2, z: 0.26 },
+        position: { x: pos.x, y: 1.2, z: pos.z },
+      });
+
+      this.skillBillboards.push({
+        index: i,
+        skill,
+        x: f.pos.x,
+        z: f.pos.z,
+        bulbMat,
+      });
+    }
+  }
+
+  _buildHurdles() {
+    const m = this.materials;
+    const density = this.data.trackSettings.hurdleDensity || 'normal';
+    const mult = density === 'low' ? 0.55 : density === 'high' ? 1.5 : 1.0;
+
+    // 1. Speed bumps across circuit straightaways
+    const bumpTs = density === 'low' ? [0.33, 0.66] : [0.29, 0.49, 0.66, 0.83];
+    for (const t of bumpTs) {
+      const f = this.getStationFrame(t);
+      const bump = new THREE.Mesh(new THREE.BoxGeometry(this.roadWidth * 0.86, 0.24, 0.9), m.bump);
+      bump.position.set(f.pos.x, 0.06, f.pos.z);
+      bump.rotation.y = f.rotY;
+      bump.receiveShadow = true;
+      bump.castShadow = true;
+      this.scene.add(bump);
+
+      this.physics.addSpeedBump({
+        position: { x: f.pos.x, y: 0, z: f.pos.z },
+        width: this.roadWidth * 0.86,
+        length: 0.9,
+        height: 0.24,
+        rotationY: f.rotY,
+      });
+    }
+
+    // 2. Low barrier gates (solid side posts + knockable dynamic striped boom crossbar!)
+    const gateTs = density === 'low' ? [0.51] : density === 'high' ? [0.32, 0.51, 0.82] : [0.32, 0.82];
+    for (const t of gateTs) {
+      const f = this.getStationFrame(t);
+      [-3.9, 3.9].forEach((sideOffset) => {
+        const p = f.pos.clone().addScaledVector(f.out, sideOffset);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.45, 0.45), m.metalDark);
+        post.position.set(p.x, 0.725, p.z);
+        post.rotation.y = f.rotY;
+        post.castShadow = true;
+        this.scene.add(post);
+
+        this.physics.addStaticBox({
+          halfExtents: { x: 0.22, y: 0.72, z: 0.22 },
+          position: { x: p.x, y: 0.72, z: p.z },
+          rotationY: f.rotY,
+        });
+      });
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.34, 0.24), m.barrier);
+      beam.position.set(f.pos.x, 0.88, f.pos.z);
+      beam.rotation.y = f.rotY;
+      beam.castShadow = true;
+      this.scene.add(beam);
+
+      this.physics.addDynamicBox(beam, {
+        halfExtents: { x: 3.4, y: 0.17, z: 0.12 },
+        position: { x: f.pos.x, y: 0.88, z: f.pos.z },
+        rotationY: f.rotY,
+        mass: 0.75,
+        sleep: true,
+      });
+    }
+
+    // 3. Snag-free wooden jump ramp along the central infield stunt bypass (+ boost ring!)
+    const addRamp = (x, z, width, length, angleRad, rotY) => {
+      const thickness = 1.1;
+      const absAngle = Math.abs(angleRad);
+      const centerY = Math.sin(absAngle) * (length * 0.5) - Math.cos(absAngle) * (thickness * 0.5) - 0.05;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(width, thickness, length),
+        [m.woodDark, m.woodDark, m.checker, m.woodDark, m.wood, m.wood]
+      );
+      mesh.position.set(x, centerY, z);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(angleRad, rotY, 0, 'YXZ'));
+      mesh.quaternion.copy(q);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+
+      this.physics.addRamp({
+        halfExtents: { x: width / 2, y: thickness / 2, z: length / 2 },
+        position: { x, y: centerY, z },
+        quaternion: { x: q.x, y: q.y, z: q.z, w: q.w },
+      });
+    };
+
+    // Main infield jump ramp launching North (-Z) through golden hoop
+    addRamp(0, -1, 5.2, 6.6, -0.32, Math.PI);
+    const hoop = new THREE.Mesh(
+      new THREE.TorusGeometry(2.3, 0.22, 10, 28),
+      new THREE.MeshStandardMaterial({ color: '#ffd166', emissive: '#ff9f1c', emissiveIntensity: 0.75 })
+    );
+    hoop.position.set(0, 2.5, -7.2);
+    this.scene.add(hoop);
+    this.boostRings.push({ mesh: hoop, pos: new THREE.Vector3(0, 2.5, -7.2), cooldown: 0 });
+
+    if (density !== 'low') {
+      // Bonus stunt jump along the spacious South-East inner apron
+      addRamp(18, 12, 4.8, 6.2, -0.3, -Math.PI * 0.5);
+    }
+
+    // 4. Knockable traffic cones & destructible/pushable wooden crates along circuit curves
+    const coneBaseGeo = new THREE.BoxGeometry(0.66, 0.1, 0.66);
+    const coneTopGeo = new THREE.ConeGeometry(0.28, 0.78, 8);
+    const coneMat = new THREE.MeshStandardMaterial({ color: '#ff6f42', roughness: 0.55 });
+    const coneCount = Math.round(12 * mult);
+
+    for (let i = 0; i < coneCount; i++) {
+      const t = 0.28 + ((i * 0.055) % 0.58);
+      const f = this.getStationFrame(t);
+      const offset = (i % 2 === 0 ? 1 : -1) * (2.6 + (i % 3) * 0.55);
+      const pos = f.pos.clone().addScaledVector(f.out, offset);
+
+      const cone = new THREE.Group();
+      const base = new THREE.Mesh(coneBaseGeo, m.rubber);
+      base.position.y = -0.35;
+      cone.add(base);
+      const top = new THREE.Mesh(coneTopGeo, coneMat);
+      top.position.y = 0.04;
+      top.castShadow = true;
+      cone.add(top);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.14, 8), m.cream);
+      band.position.y = 0.05;
+      cone.add(band);
+
+      cone.position.set(pos.x, 0.4, pos.z);
+      this.scene.add(cone);
+      this.physics.addDynamicCylinder(cone, {
+        radius: 0.28,
+        height: 0.82,
+        position: { x: pos.x, y: 0.4, z: pos.z },
+        mass: 0.45,
+      });
+    }
+
+    const crateGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
+    const crateTs = density === 'low' ? [0.36, 0.69] : density === 'high' ? [0.27, 0.36, 0.46, 0.62, 0.69, 0.86] : [0.36, 0.46, 0.69, 0.86];
+    for (const t of crateTs) {
+      const f = this.getStationFrame(t);
+      const basePos = f.pos.clone().addScaledVector(f.out, -2.5);
+      [0, 1].forEach((stack) => {
+        const c = new THREE.Mesh(crateGeo, m.crate);
+        const y = 0.53 + stack * 1.08;
+        c.position.set(basePos.x, y, basePos.z);
+        c.castShadow = true;
+        c.receiveShadow = true;
+        this.scene.add(c);
+        this.physics.addDynamicBox(c, {
+          halfExtents: { x: 0.53, y: 0.53, z: 0.53 },
+          position: { x: basePos.x, y, z: basePos.z },
+          mass: 1.0,
+          sleep: true,
+          destructible: true,
+        });
+      });
+    }
+  }
+
+  _buildInfieldLetters() {
+    const m = this.materials;
+    const text = (this.data.intro?.plazaText || 'VINAY').toUpperCase().slice(0, 10);
+    const cell = 0.36;
+    const depth = 0.72;
+    const gap = 0.55;
+    const chars = [...text];
+    const widths = chars.map((ch) => (GLYPHS[ch] || GLYPHS[' '])[0].length * cell);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
+
+    let cursorX = -totalW / 2;
+    const cubeGeo = new THREE.BoxGeometry(cell * 0.98, cell * 0.98, depth);
+
+    chars.forEach((ch, idx) => {
+      const g = GLYPHS[ch] || GLYPHS[' '];
+      const w = widths[idx];
+      const h = 5 * cell;
+      if (ch !== ' ') {
+        const group = new THREE.Group();
+        const mat = idx % 2 === 0 ? m.terracotta : m.cream;
+        for (let r = 0; r < g.length; r++) {
+          for (let c = 0; c < g[r].length; c++) {
+            if (g[r][c] !== '1') continue;
+            const cube = new THREE.Mesh(cubeGeo, mat);
+            cube.position.set(
+              c * cell - w / 2 + cell / 2,
+              (g.length - 1 - r) * cell - h / 2 + cell / 2,
+              0
+            );
+            cube.castShadow = true;
+            group.add(cube);
+          }
+        }
+        const cx = cursorX + w / 2;
+        const cy = h / 2 + 0.02;
+        const cz = 17.5;
+        group.position.set(cx, cy, cz);
+        this.scene.add(group);
+        this.physics.addDynamicBox(group, {
+          halfExtents: { x: w / 2, y: h / 2, z: depth / 2 },
+          position: { x: cx, y: cy, z: cz },
+          mass: 2.0,
+          sleep: true,
+        });
+      }
+      cursorX += w + gap;
+    });
+  }
+
+  _buildStreetlamps() {
+    const m = this.materials;
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+      const f = this.getStationFrame(i / count + 0.018);
+      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.2);
+      const lamp = new THREE.Group();
+      lamp.position.set(pos.x, 0, pos.z);
+      lamp.rotation.y = f.rotY;
+
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.8, 8), m.metalDark);
+      pole.position.y = 2.4;
+      pole.castShadow = true;
+      lamp.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.15), m.metalDark);
+      arm.position.set(-0.45, 4.7, 0);
+      arm.rotation.y = Math.PI * 0.5;
+      lamp.add(arm);
+
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: '#fff4d4',
+        emissive: '#ffc966',
+        emissiveIntensity: 0.25,
+        roughness: 0.2,
+      });
+      this.lampMats.push(bulbMat);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), bulbMat);
+      bulb.position.set(-0.85, 4.55, 0);
+      lamp.add(bulb);
+
+      this.scene.add(lamp);
+
+      // Attach a few real warm PointLights evenly around the circuit for atmospheric Night Mode
+      if (i % 3 === 0) {
+        const pl = new THREE.PointLight('#ffd07a', 0, 22, 1.5);
+        pl.position.set(pos.x, 4.3, pos.z);
+        this.scene.add(pl);
+        this.lampLights.push(pl);
+      }
+    }
+  }
+
+  _buildDecor() {
+    const m = this.materials;
+
+    // Rolling perimeter hills (frustumCulled = false on large backdrop silhouettes)
+    const hillGeo = new THREE.SphereGeometry(1, 20, 14);
+    const hills = [
+      [-68, -58, 28, 16, 22, m.hillGreen], [-18, -68, 34, 20, 20, m.hillClay],
+      [34, -66, 30, 18, 20, m.hillGreen], [74, -42, 24, 15, 28, m.hillClay],
+      [80, 12, 24, 14, 30, m.hillGreen], [68, 56, 28, 15, 22, m.hillClay],
+      [-76, 8, 24, 16, 32, m.hillClay], [-68, 54, 28, 15, 22, m.hillGreen],
+      [0, 70, 42, 12, 18, m.hillGreen],
+    ];
+    for (const [x, z, rx, ry, rz, mat] of hills) {
+      const h = new THREE.Mesh(hillGeo, mat);
+      h.position.set(x, -ry * 0.2, z);
+      h.scale.set(rx, ry, rz);
+      h.receiveShadow = true;
+      h.frustumCulled = false;
+      this.scene.add(h);
+    }
+
+    // Stylized trees kept clear of the circuit ribbon & monuments
+    const makeTree = (type, s) => {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.34 * s, 1.8 * s, 7), m.woodDark);
+      trunk.position.y = 0.9 * s;
+      trunk.castShadow = true;
+      g.add(trunk);
+      if (type === 'pine') {
+        const mat = Math.random() > 0.35 ? m.foliageGreen : m.foliageWarm;
+        for (let k = 0; k < 3; k++) {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry((1.45 - k * 0.3) * s, 1.8 * s, 7), mat);
+          cone.position.y = (1.95 + k * 1.05) * s;
+          cone.castShadow = true;
+          g.add(cone);
+        }
+      } else {
+        const mat = type === 'autumn' ? m.foliageAutumn : m.foliageWarm;
+        const main = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35 * s, 1), mat);
+        main.position.y = 2.65 * s;
+        main.castShadow = true;
+        g.add(main);
+      }
+      return g;
+    };
+
+    const treeCoords = [
+      // Infield groves
+      [-20, 4, 'pine', 1.2], [-26, -12, 'round', 1.1], [-14, -18, 'autumn', 1.05],
+      [18, -14, 'pine', 1.15], [26, -2, 'round', 1.1], [24, 18, 'autumn', 1.0],
+      [-18, 22, 'round', 1.0], [16, 24, 'pine', 1.05],
+      // Outer scenic groves
+      [-60, -28, 'pine', 1.3], [-60, 18, 'autumn', 1.25], [-52, 42, 'round', 1.2],
+      [60, -26, 'pine', 1.35], [62, 16, 'autumn', 1.2], [54, 42, 'round', 1.25],
+      [-32, -52, 'pine', 1.3], [32, -52, 'round', 1.2], [0, -54, 'autumn', 1.3],
+      [-22, 50, 'pine', 1.25], [22, 50, 'round', 1.25],
+    ];
+    for (const [x, z, type, s] of treeCoords) {
+      const tree = makeTree(type, s);
+      tree.position.set(x, 0, z);
+      this.scene.add(tree);
+      this.swayTrees.push({ obj: tree, phase: Math.random() * Math.PI * 2 });
+    }
+
+    // Drifting clouds
+    const cloudMat = new THREE.MeshStandardMaterial({ color: '#fff9ef', roughness: 0.96 });
+    const puffGeo = new THREE.SphereGeometry(1, 12, 9);
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Group();
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(puffGeo, cloudMat);
+        const s = 2.4 + (p === 1 ? 1.4 : 0);
+        puff.scale.set(s * 1.35, s * 0.72, s);
+        puff.position.set((p - 1) * 2.6, (p === 1 ? 0.8 : 0), 0);
+        c.add(puff);
+      }
+      c.position.set((Math.random() - 0.5) * 180, 28 + Math.random() * 14, (Math.random() - 0.5) * 140);
+      c.frustumCulled = false;
+      this.scene.add(c);
+      this.clouds.push({ group: c, speed: 0.7 + Math.random() * 0.9 });
+    }
+  }
+
+  update(dt, elapsed, buggyPos, nightFactor, onEvent) {
+    // Animate station icons
+    for (const a of this.animatedProps) {
+      a.obj.rotation.y += dt * a.speed;
+      a.obj.position.y = a.baseY + Math.sin(elapsed * 2 + a.baseY) * 0.18;
+    }
+
+    // Illuminate signs, beacons & streetlamps automatically in Night Mode
+    const signGlow = 0.08 + nightFactor * 0.92;
+    for (const mat of this.emissiveSigns) mat.emissiveIntensity = signGlow;
+
+    const lampGlow = 0.2 + nightFactor * 3.2;
+    for (const mat of this.lampMats) mat.emissiveIntensity = lampGlow;
+    for (const pl of this.lampLights) pl.intensity = nightFactor * 28;
+
+    for (const b of this.beacons) {
+      if (!b.baseOn) continue;
+      b.mat.opacity = 0.09 + nightFactor * 0.22;
+    }
+
+    // Drift clouds & breeze sway
+    for (const c of this.clouds) {
+      c.group.position.x += c.speed * dt;
+      if (c.group.position.x > 105) c.group.position.x = -105;
+    }
+    for (const t of this.swayTrees) {
+      t.obj.rotation.z = Math.sin(elapsed * 0.85 + t.phase) * 0.016;
+    }
+
+    // Boost hoop detection
+    for (const r of this.boostRings) {
+      if (r.cooldown > 0) r.cooldown -= dt;
+      r.mesh.rotation.z += dt * 1.1;
+      if (r.cooldown <= 0 && r.pos.distanceTo(buggyPos) < 2.8) {
+        r.cooldown = 2.0;
+        onEvent?.('boostRing', r.pos);
+      }
+    }
+
+    // Sequential skill billboard discovery as you drive past them
+    for (const sb of this.skillBillboards) {
+      if (this.discoveredSkills.has(sb.index)) continue;
+      const dist = Math.hypot(buggyPos.x - sb.x, buggyPos.z - sb.z);
+      if (dist < 6.5) {
+        this.discoveredSkills.add(sb.index);
+        sb.bulbMat.emissiveIntensity = 2.8;
+        sb.bulbMat.color.set('#6ee7b7');
+        sb.bulbMat.emissive.set('#34d399');
+        onEvent?.('skill', sb);
+      }
+    }
+
+    // Check glowing station parking rings
+    let nearestStation = null;
+    let bestDist = Infinity;
+    for (const s of this.stations) {
+      const dist = Math.hypot(buggyPos.x - s.x, buggyPos.z - s.z);
+      const inside = dist < s.radius;
+      s.pulse = THREE.MathUtils.lerp(s.pulse, inside ? 1 : 0, 1 - Math.exp(-8 * dt));
+      s.ring.scale.setScalar(1 + Math.sin(elapsed * 3.5) * 0.025 + s.pulse * 0.06);
+      s.disc.material.opacity = 0.14 + nightFactor * 0.1 + s.pulse * 0.28;
+      if (inside && dist < bestDist) {
+        bestDist = dist;
+        nearestStation = s;
+      }
+    }
+
+    return nearestStation;
+  }
+}

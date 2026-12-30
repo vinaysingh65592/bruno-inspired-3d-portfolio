@@ -1,9 +1,9 @@
 {
-  "name": "bruno-inspired-3d-portfolio",
+  "name": "vinay-3d-circuit-portfolio",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Sunlit miniature diorama interactive 3D portfolio for a game & 3D graphics developer, built with Three.js, cannon-es, and Vite.",
+  "description": "Interactive 3D WebGL developer portfolio for Vinay Singh built with Vanilla Three.js, Vite, and Cannon-es physics.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
