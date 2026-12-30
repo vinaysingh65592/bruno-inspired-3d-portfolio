@@ -3,7 +3,7 @@
  * Everything here can be edited live via the /admin route (persisted in localStorage).
  */
 
-export const STORAGE_KEY = 'vinay_circuit_portfolio_v1';
+export const STORAGE_KEY = 'vinay_circuit_portfolio_v2';
 export const AUTH_SESSION_KEY = 'vinay_circuit_admin_unlocked_v1';
 
 /** Default /admin passcode (editable inside Admin -> Security tab) */
@@ -11,157 +11,142 @@ export const DEFAULT_PASSCODE = 'vinay2026';
 
 export const DEFAULT_DATA = {
   intro: {
-    badge: 'Interactive 3D WebGL Portfolio',
+    badge: 'Interactive 3D Developer Portfolio',
     headline: 'Vinay Singh',
-    subheadline: 'Full-Stack & Core Java Developer · 3D Circuit Resume',
+    subheadline: 'Java Full Stack Trainee · 3D Circuit Resume',
     careerObjective:
-      'To secure a challenging role as a Software / Full-Stack Developer where I can apply my expertise in Core Java, JavaScript, web technologies, databases, and Data Structures to build scalable, impactful applications while continuously growing with an innovative engineering team.',
+      'Java Full Stack trainee with knowledge of Java, web development, and data structures. Skilled in problem-solving and building efficient applications. Seeking an entry-level Software Developer position to apply technical skills, contribute to software development projects, and gain industry experience.',
     ctaLabel: 'Start Driving',
     plazaText: 'VINAY',
   },
 
   profile: {
     name: 'Vinay Singh',
-    role: 'Full-Stack & Core Java Developer',
-    location: 'Bengaluru / Gorakhpur, India',
-    availability: 'Open to Software & Full-Stack Developer roles',
+    role: 'Java Full Stack Trainee',
+    location: 'Gorakhpur, Uttar Pradesh, India',
+    availability: 'Seeking entry-level Software Developer roles',
     summary:
-      'B.Tech Computer Science & Engineering graduate (DDU Gorakhpur University) with a Diploma in CSE and hands-on experience building full-stack web apps, role-based operations platforms, AI-assisted solutions, and interactive 3D web experiences.',
+      'Java Full Stack trainee and B.Tech CSE student at Deen Dayal Upadhyaya Gorakhpur University (2023–2026, CGPA 8/10) with hands-on experience in Java, web development, SQL, and Data Structures.',
     email: 'vinaysingh65592@gmail.com',
     phone: '8960466611',
-    linkedin: 'https://www.linkedin.com/in/vinaysingh65592/',
-    github: 'https://github.com/vinaysingh65592',
+    linkedin: 'https://www.linkedin.com/in/vinay-singh-486150229',
+    github: '',
     resumeUrl: '',
     stats: [
-      { label: 'B.Tech CGPA', value: '8.04' },
-      { label: 'Diploma CSE', value: '75%' },
-      { label: 'Google Cloud', value: 'Legend Tier' },
-      { label: 'Skills Signs', value: '9 Stops' },
+      { label: 'B.Tech CGPA', value: '8/10' },
+      { label: 'Core Skills', value: '10 Listed' },
+      { label: 'Certification', value: 'Samsung Camp' },
+      { label: 'Google Arcade', value: 'Legend Tier' },
     ],
   },
 
-  /** 9 sequential roadside billboards lining the road into the Skills Arena & grid drawer */
+  /** Sequential roadside billboards & Skills Arena grid strictly matching the resume PDF */
   skills: [
-    { id: 'sk-1', name: 'Java', category: 'Core Language', level: 'Strong', color: '#e0633e', note: 'OOP, Collections, Multithreading, Exception Handling' },
-    { id: 'sk-2', name: 'JavaScript', category: 'Web Language', level: 'Strong', color: '#e6a532', note: 'ES6+, Async/Await, DOM, REST APIs' },
-    { id: 'sk-3', name: 'AngularJS', category: 'Frontend', level: 'Proficient', color: '#d1495b', note: 'SPA Architecture, Data Binding, Directives' },
-    { id: 'sk-4', name: 'HTML', category: 'Web Markup', level: 'Strong', color: '#de7339', note: 'Semantic HTML5, Accessibility, Forms' },
-    { id: 'sk-5', name: 'CSS', category: 'Styling', level: 'Strong', color: '#3b82b8', note: 'Flexbox, Grid, Responsive Layouts, Animations' },
-    { id: 'sk-6', name: 'Bootstrap', category: 'UI Framework', level: 'Proficient', color: '#7a52a8', note: 'Responsive Components & Rapid Prototyping' },
-    { id: 'sk-7', name: 'SQL', category: 'Database', level: 'Strong', color: '#2b8a88', note: 'Joins, Indexing, Normalization, PostgreSQL/MySQL' },
-    { id: 'sk-8', name: 'Data Structures', category: 'CS Core', level: 'Strong', color: '#4d8b55', note: 'Arrays, Trees, Graphs, Hashing, Problem Solving' },
-    { id: 'sk-9', name: 'Git & Cloud', category: 'Tools & DevOps', level: 'Proficient', color: '#476582', note: 'GitHub, Vercel, Google Cloud Arcade Legend Tier' },
+    { id: 'sk-1', name: 'Java', category: 'Programming Language', level: 'Core', color: '#e0633e', note: 'Core Java, Data Types, Control Flow, Arrays & Strings' },
+    { id: 'sk-2', name: 'JavaScript', category: 'Programming Language', level: 'Core', color: '#e6a532', note: 'DOM, Interactive Web Features & Frameworks' },
+    { id: 'sk-3', name: 'AngularJS', category: 'Web Technology', level: 'Proficient', color: '#d1495b', note: 'Single-Page Apps, Data Binding & Directives' },
+    { id: 'sk-4', name: 'jQuery', category: 'Web Technology', level: 'Proficient', color: '#2b6cb0', note: 'DOM Manipulation, Events & Ajax Helpers' },
+    { id: 'sk-5', name: 'HTML', category: 'Web Technology', level: 'Strong', color: '#de7339', note: 'Semantic HTML5 Markup & Forms' },
+    { id: 'sk-6', name: 'CSS', category: 'Web Technology', level: 'Strong', color: '#3b82b8', note: 'Responsive Styling, Layouts & Debugging' },
+    { id: 'sk-7', name: 'Bootstrap', category: 'Web Technology', level: 'Proficient', color: '#7a52a8', note: 'Responsive Grids & UI Components' },
+    { id: 'sk-8', name: 'SQL', category: 'Database', level: 'Core', color: '#2b8a88', note: 'Relational Queries, MySQL & PostgreSQL' },
+    { id: 'sk-9', name: 'Data Structures', category: 'Core Concept', level: 'Basic', color: '#4d8b55', note: 'Arrays, Strings & Problem Solving (Basic)' },
+    { id: 'sk-10', name: 'OOPS', category: 'Core Concept', level: 'Core', color: '#476582', note: 'Encapsulation, Inheritance, Polymorphism, Abstraction' },
   ],
 
-  /** Slideshow entries for Projects Showcase stop */
+  /** Projects Showcase strictly matching the resume PDF */
   projects: [
     {
       id: 'tile-warehouse',
       title: 'Tile Warehouse',
-      category: 'Role-Based Full-Stack ERP',
+      category: 'Inventory & Loading Management System',
       period: '2025',
       accent: '#e07a5f',
-      tech: ['Next.js', 'TypeScript', 'Node.js', 'PostgreSQL', 'AI'],
+      tech: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'Node.js', 'PostgreSQL', 'AI'],
       description:
-        'Full-stack warehouse operations and inventory platform tailored for high-volume tile distribution with dedicated role-based Admin, Salesman, and Loading Supervisor panels.',
+        'Built a warehouse management web application with three role-based panels (Admin, Salesman, and Loading Supervisor) to track tile stock and daily dispatches.',
       highlights: [
-        'Admin Panel: stock oversight, supplier batches, analytics, billing & role management.',
-        'Salesman Panel: live catalog availability, customer orders, and fast quotation drafts.',
-        'Loading Supervisor Panel: dispatch queues, pallet verification, and load-out status.',
-        'PostgreSQL-backed inventory ledger with AI-assisted stock insights and low-stock alerts.',
+        'Created an Admin Panel to manage inventory, add or update tile details, and oversee overall warehouse operations.',
+        'Developed a Salesman Panel to check live stock availability and pricing in real time before confirming customer orders.',
+        'Built a Loading Supervisor Panel to record vehicle loading, update stock counts after dispatch, and maintain loading and update history logs.',
       ],
-      demoUrl: 'https://github.com/vinaysingh65592',
+      demoUrl: '',
       repoUrl: 'https://github.com/vinaysingh65592/TILE_INVENTRY',
-    },
-    {
-      id: 'student-security',
-      title: 'Student Security System',
-      category: 'Campus Safety & Real-Time Tracking',
-      period: '2024',
-      accent: '#3d7ea6',
-      tech: ['JavaScript', 'Node.js', 'SQL / MongoDB', 'GPS API', 'HTML/CSS'],
-      description:
-        'Real-time student safety and emergency response web application combining one-tap SOS alerts, live location monitoring, and guardian/administrator command dashboards.',
-      highlights: [
-        'Instant SOS alert workflow broadcasting student identity and coordinates.',
-        'Live route check-ins and automated status updates for parents and wardens.',
-        'Clean administrative console for reviewing incidents and response logs.',
-      ],
-      demoUrl: 'https://github.com/vinaysingh65592',
-      repoUrl: 'https://github.com/vinaysingh65592/-student-security-system',
     },
   ],
 
-  /** Slideshow entries for Experience & Honors stop */
+  /** Training entries strictly matching the resume PDF */
   experience: [
     {
-      id: 'exp-softpro',
-      type: 'Internship',
-      period: '2023',
-      title: 'Software Development Intern',
-      org: 'Softpro India',
-      accent: '#e9a93a',
+      id: 'train-tap',
+      type: 'Training',
+      period: 'Nov 2026 – May 2027 (Expected)',
+      title: 'Web Java Full Stack Development',
+      org: 'Tap Academy',
+      accent: '#3d7ea6',
       description:
-        'Completed hands-on industrial software development internship building responsive full-stack web modules and database-driven features in a structured team environment.',
+        'Currently building Core Java fundamentals on data types, operators, control flow statements, arrays, and strings.',
       highlights: [
-        'Developed web forms, validation flows, and CRUD dashboards using web fundamentals & SQL.',
-        'Practiced collaborative debugging, clean code organization, and deployment workflows.',
+        'Course Stack: Java, DSA, MySQL, JavaScript, React, JDBC, Hibernate, and Spring Boot.',
       ],
     },
     {
-      id: 'exp-samsung',
-      type: 'Program / Camp',
+      id: 'train-softpro',
+      type: 'Training',
+      period: 'May 2022 – July 2022',
+      title: 'Web Development Trainee (PHP)',
+      org: 'Softpro India, Lucknow',
+      accent: '#e9a93a',
+      description:
+        'Completed industrial web development training gaining hands-on experience building interactive web features and debugging front-end issues.',
+      highlights: [
+        'Gained hands-on experience working with JavaScript frameworks to build interactive web features.',
+        'Helped debug front-end issues, improving overall website performance and user experience.',
+        'Course Stack: PHP, HTML, CSS, JavaScript, Bootstrap, MySQL.',
+      ],
+    },
+  ],
+
+  /** Certifications & Achievements Hub strictly matching the resume PDF */
+  honors: [
+    {
+      id: 'cert-samsung',
+      type: 'Certification',
       period: '2024',
       title: 'Samsung Innovation Camp',
       org: 'Samsung',
-      accent: '#3d7ea6',
-      description:
-        'Selected participant in the Samsung Innovation Camp focusing on applied programming, analytical thinking, and practical engineering problem solving.',
+      accent: '#3b82f6',
+      description: 'Coding & Programming certification program completed in 2024.',
       highlights: [
-        'Strengthened core coding logic, structured project ideation, and team presentation skills.',
-        'Applied algorithmic thinking to real-world technology case challenges.',
+        'Category: Certification · Coding & Programming (2024).',
       ],
     },
     {
-      id: 'exp-gcp',
-      type: 'Honor / Tier',
-      period: '2024 – 2025',
-      title: 'Google Cloud Arcade Legend Tier',
+      id: 'ach-google-arcade',
+      type: 'Achievement',
+      period: '2025 – 2026',
+      title: 'Google Arcade Program',
       org: 'Google Cloud',
-      accent: '#6ba368',
-      description:
-        'Earned the prestigious Legend Tier milestone in Google Cloud Arcade by completing extensive hands-on cloud labs, quests, and skill badge challenges.',
+      accent: '#10b981',
+      description: 'Achieved Legend Tier in the Google Arcade Program (2025–2026).',
       highlights: [
-        'Practical exposure to cloud infrastructure, IAM, networking, containers, and AI labs.',
-        'Demonstrated consistent self-directed learning across modern cloud-native tooling.',
+        'Category: Achievement · Legend Tier (2025–2026).',
       ],
     },
   ],
 
-  /** Slideshow entries for Education Plaza stop */
+  /** Education strictly matching the resume PDF */
   education: [
     {
       id: 'edu-btech',
-      degree: 'B.Tech — Computer Science & Engineering',
-      institution: 'Deen Dayal Upadhyaya Gorakhpur University (DDU Gorakhpur)',
+      degree: 'Bachelor of Technology (CSE)',
+      institution: 'Deen Dayal Upadhyaya Gorakhpur University, Gorakhpur, Uttar Pradesh, India',
       period: '2023 – 2026',
-      score: '8.04 CGPA',
+      score: 'CGPA: 8/10',
       accent: '#5c80bc',
       highlights: [
-        'Core coursework in Data Structures, Algorithms, DBMS, Operating Systems, and OOP with Java.',
-        'Active builder across full-stack engineering projects and cloud skill challenges.',
-      ],
-    },
-    {
-      id: 'edu-diploma',
-      degree: 'Diploma — Computer Science & Engineering',
-      institution: 'Government Polytechnic',
-      period: '2020 – 2023',
-      score: '75%',
-      accent: '#e07a5f',
-      highlights: [
-        'Built strong practical foundations in programming fundamentals, web technologies, and SQL.',
-        'Completed hands-on lab projects bridging hardware basics and software development.',
+        'Gorakhpur, Uttar Pradesh, India',
+        'Duration: 2023 – 2026 · CGPA: 8/10',
       ],
     },
   ],
@@ -173,12 +158,123 @@ export const DEFAULT_DATA = {
     autoOpenDrawer: true,
     showBeacons: true,
     stations: [
-      { id: 'start', number: 1, label: 'Start Plaza', shortLabel: 'Start', contentType: 'intro', contentSources: ['intro'], layoutMode: 'auto', itemsPerSlide: 4, maxSlides: 10, showResumeButton: true, color: '#e0633e', t: 0.0 },
-      { id: 'skills', number: 2, label: 'Skills Arena', shortLabel: 'Skills', contentType: 'skills', contentSources: ['skills'], layoutMode: 'grid', itemsPerSlide: 9, maxSlides: 10, showResumeButton: false, color: '#4d8b55', t: 0.24 },
-      { id: 'projects', number: 3, label: 'Projects Showcase', shortLabel: 'Projects', contentType: 'projects', contentSources: ['projects'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#3b82b8', t: 0.41 },
-      { id: 'experience', number: 4, label: 'Experience & Honors', shortLabel: 'Experience', contentType: 'experience', contentSources: ['experience'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#d9912b', t: 0.58 },
-      { id: 'education', number: 5, label: 'Education Plaza', shortLabel: 'Education', contentType: 'education', contentSources: ['education'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#6b63b5', t: 0.75 },
-      { id: 'contact', number: 6, label: 'Contact Hub', shortLabel: 'Contact', contentType: 'contact', contentSources: ['contact'], layoutMode: 'auto', itemsPerSlide: 5, maxSlides: 10, showResumeButton: true, color: '#c85a6a', t: 0.90 },
+      {
+        id: 'start',
+        number: 1,
+        label: 'Start Plaza',
+        shortLabel: 'Start',
+        color: '#e0633e',
+        t: 0.0,
+        maxSlides: 10,
+        itemsPerSlide: 10,
+        showResumeButton: true,
+        contentType: 'intro',
+        contentSources: ['intro'],
+        slidePlan: [
+          { id: 'sp-start-1', title: 'Vinay Singh', shortLabel: 'OBJECTIVE', source: 'intro', layout: 'full' },
+          { id: 'sp-start-2', title: 'AT A GLANCE', shortLabel: 'KEY STATS', source: 'stats', layout: 'grid' },
+        ],
+      },
+      {
+        id: 'skills',
+        number: 2,
+        label: 'Skills Arena',
+        shortLabel: 'Skills',
+        color: '#4d8b55',
+        t: 0.24,
+        maxSlides: 10,
+        itemsPerSlide: 10,
+        showResumeButton: false,
+        contentType: 'skills',
+        contentSources: ['skills'],
+        slidePlan: [
+          { id: 'sp-sk-1', title: 'SKILLS ARENA', shortLabel: 'ALL 10 GRID', source: 'skills', layout: 'grid' },
+          { id: 'sp-sk-2', title: 'LANGUAGES', shortLabel: 'LANGUAGES', source: 'skills:Programming Language', layout: 'full' },
+          { id: 'sp-sk-3', title: 'WEB TECHNOLOGIES', shortLabel: 'WEB TECH', source: 'skills:Web Technology', layout: 'full' },
+          { id: 'sp-sk-4', title: 'DATABASE & CORE', shortLabel: 'DB & CORE', source: 'skills:Database,Core Concept', layout: 'full' },
+        ],
+      },
+      {
+        id: 'projects',
+        number: 3,
+        label: 'Projects Showcase',
+        shortLabel: 'Projects',
+        color: '#3b82b8',
+        t: 0.40,
+        maxSlides: 10,
+        itemsPerSlide: 4,
+        showResumeButton: false,
+        contentType: 'projects',
+        contentSources: ['projects'],
+        slidePlan: [
+          { id: 'sp-proj-1', title: 'Tile Warehouse', shortLabel: 'TILE WAREHOUSE', source: 'projects', layout: 'full' },
+        ],
+      },
+      {
+        id: 'experience',
+        number: 4,
+        label: 'Training',
+        shortLabel: 'Training',
+        color: '#d9912b',
+        t: 0.53,
+        maxSlides: 10,
+        itemsPerSlide: 4,
+        showResumeButton: false,
+        contentType: 'experience',
+        contentSources: ['experience'],
+        slidePlan: [
+          { id: 'sp-tr-1', title: 'Training', shortLabel: 'TRAINING', source: 'experience', layout: 'full' },
+        ],
+      },
+      {
+        id: 'education',
+        number: 5,
+        label: 'Education Plaza',
+        shortLabel: 'Education',
+        color: '#6b63b5',
+        t: 0.65,
+        maxSlides: 10,
+        itemsPerSlide: 4,
+        showResumeButton: false,
+        contentType: 'education',
+        contentSources: ['education'],
+        slidePlan: [
+          { id: 'sp-edu-1', title: 'B.TECH CSE', shortLabel: 'B.TECH CSE', source: 'education', layout: 'full' },
+        ],
+      },
+      {
+        id: 'honors',
+        number: 6,
+        label: 'Certs & Achievements',
+        shortLabel: 'Honors',
+        color: '#10a37f',
+        t: 0.78,
+        maxSlides: 10,
+        itemsPerSlide: 4,
+        showResumeButton: false,
+        contentType: 'honors',
+        contentSources: ['honors'],
+        slidePlan: [
+          { id: 'sp-hon-1', title: 'Certs & Achievements', shortLabel: 'HONORS', source: 'honors', layout: 'full' },
+        ],
+      },
+      {
+        id: 'contact',
+        number: 7,
+        label: 'Contact Hub',
+        shortLabel: 'Contact',
+        color: '#c85a6a',
+        t: 0.91,
+        maxSlides: 10,
+        itemsPerSlide: 6,
+        showResumeButton: true,
+        contentType: 'contact',
+        contentSources: ['contact'],
+        slidePlan: [
+          { id: 'sp-ct-1', title: 'CONTACT DETAILS', shortLabel: 'DETAILS', source: 'contact:details', layout: 'list' },
+          { id: 'sp-ct-2', title: 'SEND A QUERY', shortLabel: 'QUERY FORM', source: 'contact:form', layout: 'full' },
+        ],
+      },
     ],
   },
 

@@ -208,7 +208,7 @@ export class Experience {
   }
 
   _openResume() {
-    const { intro, profile, skills, projects, experience, education } = this.data;
+    const { intro, profile, skills, projects, experience, honors = [], education } = this.data;
     if (profile.resumeUrl) {
       window.open(profile.resumeUrl, '_blank', 'noreferrer');
       return;
@@ -222,12 +222,13 @@ h1{margin:0;font-size:28px}h2{border-bottom:2px solid #d9633a;padding-bottom:4px
 ul{margin:6px 0 10px 18px}.item{margin-bottom:12px}.print{margin-top:18px;padding:9px 18px;background:#d9633a;color:#fff;border:0;border-radius:99px;cursor:pointer;font-weight:700}
 @media print{.print{display:none}}</style></head><body>
 <h1>${esc(profile.name)}</h1>
-<div class="meta">${esc(profile.role)} · ${esc(profile.location)} · ${esc(profile.phone)} · ${esc(profile.email)} · ${esc(profile.linkedin)}</div>
+<div class="meta">Phone: ${esc(profile.phone)} · Email: ${esc(profile.email)} · ${esc(profile.location)} · ${esc(profile.linkedin)}</div>
 <h2>Career Objective</h2><p>${esc(intro.careerObjective)}</p>
 <h2>Skills</h2><div>${skills.map((s) => `<span class="chip">${esc(s.name)}</span>`).join('')}</div>
-<h2>Projects</h2>${projects.map((p) => `<div class="item"><strong>${esc(p.title)}</strong> (${esc(p.period)}) — ${esc(p.tech?.join(', '))}<p>${esc(p.description)}</p><ul>${(p.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}
-<h2>Experience & Honors</h2>${experience.map((e) => `<div class="item"><strong>${esc(e.title)}</strong> — ${esc(e.org)} (${esc(e.period)})<p>${esc(e.description)}</p></div>`).join('')}
 <h2>Education</h2>${education.map((e) => `<div class="item"><strong>${esc(e.degree)}</strong> — ${esc(e.institution)} (${esc(e.period)}) · <strong>${esc(e.score)}</strong></div>`).join('')}
+<h2>Projects</h2>${projects.map((p) => `<div class="item"><strong>${esc(p.title)}${p.category ? ` — ${esc(p.category)}` : ''}</strong><br/><em>Tech Stack: ${esc(p.tech?.join(', '))}</em><p>${esc(p.description)}</p><ul>${(p.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}
+<h2>Training</h2>${experience.map((e) => `<div class="item"><strong>${esc(e.title)}</strong> — ${esc(e.org)} (${esc(e.period)})<p>${esc(e.description)}</p><ul>${(e.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}
+${honors.length ? `<h2>Certifications & Achievements</h2>${honors.map((h) => `<div class="item"><strong>${esc(h.title)}</strong> (${esc(h.type)}) — ${esc(h.org)} (${esc(h.period)})<p>${esc(h.description)}</p></div>`).join('')}` : ''}
 <button class="print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);

@@ -13,15 +13,27 @@ import {
 
 const MESSAGES_KEY = 'vinay_circuit_messages_v1';
 
-const SOURCE_OPTIONS = [
-  { id: 'intro', label: 'Objective & Intro' },
-  { id: 'profile', label: 'Profile Summary & Stats' },
-  { id: 'skills', label: 'Skills (9 Sequential Signs & Grid)' },
-  { id: 'projects', label: 'Project Slides' },
-  { id: 'experience', label: 'Experience & Honors Slides' },
-  { id: 'education', label: 'Education Slides' },
-  { id: 'contact', label: 'Contact Details + Query Form' },
-  { id: 'custom', label: 'Custom Slides (Per Hub)' },
+const SLIDE_DATA_OPTIONS = [
+  { id: 'intro', label: 'Career Objective (Intro)' },
+  { id: 'profile', label: 'Profile Summary' },
+  { id: 'stats', label: 'Key Stats (At a Glance)' },
+  { id: 'skills', label: 'Skills Data — All' },
+  { id: 'skills:Programming Language', label: 'Skills — Programming Languages' },
+  { id: 'skills:Web Technology', label: 'Skills — Web Technologies' },
+  { id: 'skills:Database,Core Concept', label: 'Skills — Database & Core' },
+  { id: 'projects', label: 'Projects Data' },
+  { id: 'experience', label: 'Training / Experience Data' },
+  { id: 'education', label: 'Education Data' },
+  { id: 'honors', label: 'Certs & Achievements Data' },
+  { id: 'contact:details', label: 'Contact Details' },
+  { id: 'contact:form', label: 'Contact Query Form' },
+  { id: 'custom', label: 'Custom Slide Content' },
+];
+
+const SLIDE_LAYOUT_OPTIONS = [
+  { id: 'full', label: 'Full Slide' },
+  { id: 'grid', label: 'Grid Slide' },
+  { id: 'list', label: 'List Slide' },
 ];
 
 /**
@@ -194,21 +206,41 @@ export class AdminPanel {
     }
   }
 
-  /** Dedicated separate control menu for a single clicked hub */
+  _ensureSlidePlan(st) {
+    if (!Array.isArray(st.slidePlan)) {
+      const legacy = this._getSources(st);
+      st.slidePlan = legacy.map((src, i) => ({
+        id: `sp-${st.id}-${i}`,
+        title: st.label,
+        shortLabel: st.shortLabel || st.label,
+        source: src,
+        layout: st.layoutMode === 'grid' ? 'grid' : st.layoutMode === 'list' ? 'list' : 'full',
+      }));
+    }
+    return st.slidePlan;
+  }
+
+  _dataEditorKey(source) {
+    if (source === 'skills' || source.startsWith('skills:')) return 'skills';
+    if (source === 'contact:details' || source === 'contact:form' || source === 'contact' || source === 'profile' || source === 'stats') return 'profile';
+    return source;
+  }
+
+  /** Dedicated separate control menu for a single clicked hub -> per-slide builder (Grid/List/Full + Data dropdown!) */
   _renderHubView(main, hubIdx) {
     const st = this.data.trackSettings.stations[hubIdx];
     if (!st) return;
-    if (!Array.isArray(st.contentSources)) st.contentSources = this._getSources(st);
-    const sources = st.contentSources;
+    const plan = this._ensureSlidePlan(st);
+    const activeDataKeys = [...new Set(plan.filter((sp) => sp.enabled !== false && sp.source && sp.source !== 'none').map((sp) => this._dataEditorKey(sp.source)))];
 
     main.innerHTML = `
       <div class="admin-section-head">
         <div>
           <div class="admin-eyebrow">HUB 0${st.number} CONTROL MENU</div>
           <h2>${escapeHtml(st.label)}</h2>
-          <p class="admin-desc">Control this hub's appearance, slide layout, elements per slide, max slides, Get Resume button, and pick slides from ANY section.</p>
+          <p class="admin-desc">Configure each slide inside this hub independently — choose <strong>Grid Slide</strong>, <strong>List Slide</strong>, or <strong>Full Slide</strong>, and pick which data each slide shows.</p>
         </div>
-        <button type="button" class="admin-btn danger-btn" id="hub-delete-info">Delete Info from Hub</button>
+        <button type="button" class="admin-btn danger-btn" id="hub-delete-info">Clear All Slides</button>
       </div>
 
       <form id="hub-settings-form" class="admin-item" style="margin-bottom:18px">
@@ -217,69 +249,87 @@ export class AdminPanel {
           <label>Top Chip Label <input name="shortLabel" value="${escapeHtml(st.shortLabel || st.label)}" /></label>
           <label>Accent / Ring Color <input type="color" name="color" value="${escapeHtml(st.color)}" /></label>
         </div>
-
-        <div class="admin-row three">
-          <label>Slide Layout
-            <select name="layoutMode">
-              <option value="auto" ${(st.layoutMode || 'auto') === 'auto' ? 'selected' : ''}>Auto (Recommended)</option>
-              <option value="slides" ${st.layoutMode === 'slides' ? 'selected' : ''}>Slideshow Cards</option>
-              <option value="grid" ${st.layoutMode === 'grid' ? 'selected' : ''}>Grid Layout</option>
-              <option value="list" ${st.layoutMode === 'list' ? 'selected' : ''}>Compact List</option>
-            </select>
+        <div class="admin-row">
+          <label>Max Slides on Hub (1–16)
+            <input type="number" name="maxSlides" min="1" max="16" value="${Number(st.maxSlides) || 10}" />
           </label>
-          <label>Elements per Slide (Grid/List)
-            <input type="number" name="itemsPerSlide" min="1" max="9" value="${Number(st.itemsPerSlide) || 4}" />
-          </label>
-          <label>Max Slides on Hub (1–12)
-            <input type="number" name="maxSlides" min="1" max="12" value="${Number(st.maxSlides) || 10}" />
+          <label>Default Items per Grid/List Page
+            <input type="number" name="itemsPerSlide" min="1" max="12" value="${Number(st.itemsPerSlide) || 10}" />
           </label>
         </div>
-
         <label class="inline-check" style="margin-top:4px">
           <input type="checkbox" name="showResumeButton" ${st.showResumeButton ? 'checked' : ''} />
           Show <strong>Get Resume</strong> button on this hub
         </label>
-
-        <div class="admin-divider" style="margin:10px 0"></div>
-        <div style="font-size:12px;font-weight:700;color:#54433b">Which Data / Slides to Show on This Hub (Mix &amp; Match Across Hubs!)</div>
-        <div class="source-checks">
-          ${SOURCE_OPTIONS.map(
-            (opt) => `
-            <label class="source-pill ${sources.includes(opt.id) ? 'checked' : ''}">
-              <input type="checkbox" data-source-id="${opt.id}" ${sources.includes(opt.id) ? 'checked' : ''} />
-              <span>${opt.label}</span>
-            </label>`
-          ).join('')}
-        </div>
-
-        ${
-          sources.length > 1
-            ? `<div class="source-order">
-                <span style="font-size:11.5px;font-weight:700;color:#635149">Slide Order on This Hub:</span>
-                ${sources
-                  .map(
-                    (sid, si) => `
-                  <span class="order-chip">
-                    ${escapeHtml(SOURCE_OPTIONS.find((o) => o.id === sid)?.label || sid)}
-                    <button type="button" data-src-move="${si}:-1" ${si === 0 ? 'disabled' : ''}>↑</button>
-                    <button type="button" data-src-move="${si}:1" ${si === sources.length - 1 ? 'disabled' : ''}>↓</button>
-                  </span>`
-                  )
-                  .join('')}
-              </div>`
-            : ''
-        }
-
-        <button type="submit" class="admin-btn primary" style="margin-top:8px">Save Hub Settings</button>
+        <button type="submit" class="admin-btn primary" style="margin-top:6px">Save Hub Settings</button>
       </form>
+
+      <div class="admin-section-head" style="margin-top:6px">
+        <div>
+          <h3 style="margin:0;font-family:'Fredoka',sans-serif;font-size:19px">Slides on ${escapeHtml(st.label)} (${plan.length})</h3>
+          <p class="admin-desc" style="margin-bottom:0">Each row controls one slide slot: pick its <strong>Slide Type</strong> (Full / Grid / List) and <strong>Data Source</strong>.</p>
+        </div>
+        <button type="button" class="admin-btn" id="hub-add-slide">+ Add Slide</button>
+      </div>
+
+      <div class="admin-list" id="hub-slide-list" style="margin-bottom:22px">
+        ${
+          plan.length
+            ? plan
+                .map(
+                  (sp, si) => `
+          <div class="admin-item" data-slide-idx="${si}">
+            <div class="admin-item-head">
+              <strong>Slide ${si + 1}${sp.title ? ` — ${escapeHtml(sp.title)}` : ''}</strong>
+              <div class="admin-item-tools">
+                <button type="button" class="tool-btn" data-sp-move="${si}:-1" ${si === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="tool-btn" data-sp-move="${si}:1" ${si === plan.length - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="tool-btn danger" data-sp-del="${si}">Delete</button>
+              </div>
+            </div>
+            <div class="admin-row">
+              <label>Slide Type
+                <select data-sp-field="layout" data-sp-idx="${si}">
+                  ${SLIDE_LAYOUT_OPTIONS.map((opt) => `<option value="${opt.id}" ${(sp.layout || 'full') === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+              </label>
+              <label>Data to Show
+                <select data-sp-field="source" data-sp-idx="${si}">
+                  ${SLIDE_DATA_OPTIONS.map((opt) => `<option value="${opt.id}" ${sp.source === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <div class="admin-row">
+              <label>Slide Title <input data-sp-field="title" data-sp-idx="${si}" value="${escapeHtml(sp.title || '')}" placeholder="Header title on 3D frame" /></label>
+              <label>Thumbnail Ribbon Label <input data-sp-field="shortLabel" data-sp-idx="${si}" value="${escapeHtml(sp.shortLabel || '')}" placeholder="Short label" /></label>
+            </div>
+          </div>`
+                )
+                .join('')
+            : `<p class="admin-desc">No slides yet. Click <strong>+ Add Slide</strong> to assign data and layout to this hub.</p>`
+        }
+      </div>
 
       <div id="hub-content-editors"></div>
     `;
 
     main.querySelector('#hub-delete-info').addEventListener('click', () => {
+      st.slidePlan = [];
       st.contentSources = [];
       st.contentType = 'none';
-      this._persist(`Cleared all displayed info from ${st.label}!`);
+      this._persist(`Cleared all slides from ${st.label}!`);
+      this._renderHubView(main, hubIdx);
+    });
+
+    main.querySelector('#hub-add-slide').addEventListener('click', () => {
+      st.slidePlan.push({
+        id: `sp-${Date.now()}`,
+        title: 'NEW SLIDE',
+        shortLabel: 'NEW',
+        source: 'education',
+        layout: 'full',
+      });
+      this._persist(`Added slide to ${st.label}!`);
       this._renderHubView(main, hubIdx);
     });
 
@@ -289,54 +339,70 @@ export class AdminPanel {
       st.label = String(fd.get('label') || st.label).trim();
       st.shortLabel = String(fd.get('shortLabel') || st.label).trim();
       st.color = String(fd.get('color') || st.color).trim();
-      st.layoutMode = String(fd.get('layoutMode') || 'auto');
-      st.itemsPerSlide = Math.max(1, Math.min(9, Number(fd.get('itemsPerSlide')) || 4));
-      st.maxSlides = Math.max(1, Math.min(12, Number(fd.get('maxSlides')) || 10));
+      st.itemsPerSlide = Math.max(1, Math.min(12, Number(fd.get('itemsPerSlide')) || 10));
+      st.maxSlides = Math.max(1, Math.min(16, Number(fd.get('maxSlides')) || 10));
       st.showResumeButton = fd.get('showResumeButton') === 'on';
-      st.contentType = st.contentSources[0] || 'none';
       this._persist(`Saved ${st.label} settings!`);
       this._refreshSidebar();
     });
 
-    main.querySelectorAll('[data-source-id]').forEach((cb) => {
-      cb.addEventListener('change', () => {
-        const sid = cb.dataset.sourceId;
-        if (cb.checked && !st.contentSources.includes(sid)) st.contentSources.push(sid);
-        if (!cb.checked) st.contentSources = st.contentSources.filter((s) => s !== sid);
-        st.contentType = st.contentSources[0] || 'none';
-        this._persist(`Updated slides assigned to ${st.label}!`);
-        this._renderHubView(main, hubIdx);
+    main.querySelectorAll('[data-sp-field]').forEach((el) => {
+      const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(evt, () => {
+        const si = Number(el.dataset.spIdx);
+        const field = el.dataset.spField;
+        st.slidePlan[si][field] = el.value;
+        if (field === 'source') {
+          const match = SLIDE_DATA_OPTIONS.find((o) => o.id === el.value);
+          if (match && !st.slidePlan[si].title) st.slidePlan[si].title = match.label.toUpperCase();
+          this._persist(`Updated Slide ${si + 1} data source!`);
+          this._renderHubView(main, hubIdx);
+        } else if (field === 'layout') {
+          this._persist(`Updated Slide ${si + 1} layout to ${el.value}!`);
+        } else {
+          savePortfolioData(this.data);
+          this._flash(`Updated Slide ${si + 1}!`);
+        }
       });
     });
 
-    main.querySelectorAll('[data-src-move]').forEach((btn) => {
+    main.querySelectorAll('[data-sp-move]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const [si, dir] = btn.dataset.srcMove.split(':').map(Number);
+        const [si, dir] = btn.dataset.spMove.split(':').map(Number);
         const target = si + dir;
-        if (target < 0 || target >= st.contentSources.length) return;
-        [st.contentSources[si], st.contentSources[target]] = [st.contentSources[target], st.contentSources[si]];
-        st.contentType = st.contentSources[0] || 'none';
-        this._persist('Reordered hub slide sections!');
+        if (target < 0 || target >= st.slidePlan.length) return;
+        [st.slidePlan[si], st.slidePlan[target]] = [st.slidePlan[target], st.slidePlan[si]];
+        this._persist('Reordered hub slides!');
         this._renderHubView(main, hubIdx);
       });
     });
 
-    // Render inline editable content forms for every data source currently shown on this hub!
+    main.querySelectorAll('[data-sp-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const si = Number(btn.dataset.spDel);
+        st.slidePlan.splice(si, 1);
+        this._persist(`Removed Slide ${si + 1}!`);
+        this._renderHubView(main, hubIdx);
+      });
+    });
+
+    // Render inline editable content forms for every data source currently referenced on this hub
     const editorsEl = main.querySelector('#hub-content-editors');
-    if (!sources.length) {
-      editorsEl.innerHTML = `<p class="admin-desc">This hub is currently empty. Check any data source above to display slides on <strong>${escapeHtml(st.label)}</strong>.</p>`;
+    if (!activeDataKeys.length) {
+      editorsEl.innerHTML = '';
       return;
     }
 
-    for (const src of sources) {
+    for (const src of activeDataKeys) {
       const box = document.createElement('section');
       box.className = 'inline-editor-block';
       editorsEl.appendChild(box);
       if (src === 'intro') this._mountIntroEditor(box);
-      else if (src === 'profile' || src === 'contact') this._mountProfileEditor(box);
+      else if (src === 'profile') this._mountProfileEditor(box);
       else if (src === 'skills') this._mountSkillsEditor(box);
       else if (src === 'projects') this._mountProjectsEditor(box);
       else if (src === 'experience') this._mountExperienceEditor(box);
+      else if (src === 'honors') this._mountHonorsEditor(box);
       else if (src === 'education') this._mountEducationEditor(box);
       else if (src === 'custom') this._mountCustomSlidesEditor(box, st);
     }
@@ -535,7 +601,7 @@ export class AdminPanel {
   _mountExperienceEditor(el) {
     this._mountArrayEditor(
       el,
-      'Experience & Honors',
+      'Training Slides',
       this.data.experience,
       [
         { key: 'title', label: 'Title', type: 'text' },
@@ -546,7 +612,27 @@ export class AdminPanel {
         { key: 'description', label: 'Description', type: 'textarea' },
         { key: 'highlights', label: 'Highlights (one per line)', type: 'lines' },
       ],
-      () => ({ id: `exp-${Date.now()}`, title: 'New Milestone', org: '', period: '2026', type: 'Honor', accent: '#d9912b', description: '', highlights: [] }),
+      () => ({ id: `train-${Date.now()}`, title: 'New Training', org: '', period: '2026', type: 'Training', accent: '#d9912b', description: '', highlights: [] }),
+      (x) => x.title
+    );
+  }
+
+  _mountHonorsEditor(el) {
+    if (!Array.isArray(this.data.honors)) this.data.honors = [];
+    this._mountArrayEditor(
+      el,
+      'Certifications & Achievements',
+      this.data.honors,
+      [
+        { key: 'title', label: 'Title', type: 'text' },
+        { key: 'org', label: 'Issuer / Organization', type: 'text' },
+        { key: 'period', label: 'Period / Year', type: 'text' },
+        { key: 'type', label: 'Category (Certification / Achievement)', type: 'text' },
+        { key: 'accent', label: 'Accent', type: 'color' },
+        { key: 'description', label: 'Description', type: 'textarea' },
+        { key: 'highlights', label: 'Highlights (one per line)', type: 'lines' },
+      ],
+      () => ({ id: `honor-${Date.now()}`, title: 'New Honor', org: '', period: '2026', type: 'Achievement', accent: '#10a37f', description: '', highlights: [] }),
       (x) => x.title
     );
   }

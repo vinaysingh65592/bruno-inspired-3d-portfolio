@@ -70,44 +70,44 @@ export class ShowcaseStage {
     plinth.receiveShadow = true;
     this.root.add(plinth);
 
-    // Side structural frame beams
+    // Side structural frame beams (x = ±3.96, spanning 3.76..4.16)
     [-frameW / 2 - 0.16, frameW / 2 + 0.16].forEach((x) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, 6.2, 0.48), plankMat);
-      post.position.set(x, 3.2, -0.18);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.9, 0.48), plankMat);
+      post.position.set(x, 3.65, -0.18);
       post.castShadow = true;
       this.root.add(post);
     });
 
-    // Bottom horizontal sill
+    // Bottom horizontal sill (top y = 0.74)
     const sill = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.72, 0.36, 0.56), plankMat);
-    sill.position.set(0, 0.62, -0.16);
+    sill.position.set(0, 0.56, -0.16);
     sill.castShadow = true;
     this.root.add(sill);
 
     // Backing wall
-    const back = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.12, 4.45, 0.22), m.metalDark);
-    back.position.set(0, 2.9, -0.24);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.12, 4.46, 0.22), m.metalDark);
+    back.position.set(0, 2.94, -0.24);
     back.castShadow = true;
     this.root.add(back);
 
-    // Top planked header title board
+    // Top planked header title board (y = 5.77..7.15, clean gap above ribbon!)
     this.headerMesh = new THREE.Mesh(
       new THREE.BoxGeometry(frameW + 0.12, 1.38, 0.28),
       [plankMat, plankMat, plankMat, plankMat, m.cream, plankMat]
     );
-    this.headerMesh.position.set(0, 5.72, -0.12);
+    this.headerMesh.position.set(0, 6.46, -0.12);
     this.headerMesh.castShadow = true;
     this.root.add(this.headerMesh);
 
-    // Floating ribbon strip straddling header/screen seam
-    this.ribbonMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.62, 0.14), m.cream);
-    this.ribbonMesh.position.set(0, 4.96, 0.08);
+    // Floating ribbon strip cleanly between header and screen (y = 5.13..5.71, zero overlap!)
+    this.ribbonMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.58, 0.14), m.cream);
+    this.ribbonMesh.position.set(0, 5.42, 0.06);
     this.ribbonMesh.castShadow = true;
     this.root.add(this.ribbonMesh);
 
-    // Main illuminated display screen
+    // Main illuminated display screen (y = 0.76..5.08, 100% unobstructed!)
     this.screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(frameW - 0.12, 4.32), m.metalDark);
-    this.screenMesh.position.set(0, 2.86, -0.08);
+    this.screenMesh.position.set(0, 2.92, -0.08);
     this.screenMesh.frustumCulled = false;
     this.screenMesh.userData = { action: 'screen', stationId: this.station.id };
     this.root.add(this.screenMesh);
@@ -151,20 +151,20 @@ export class ShowcaseStage {
     this.emissiveMats.push(leftMat, rightMat);
 
     this.leftArrow = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.92, 0.28),
+      new THREE.BoxGeometry(1.1, 0.9, 0.26),
       [arrowMat, arrowMat, arrowMat, arrowMat, leftMat, arrowMat]
     );
-    this.leftArrow.position.set(-4.52, 3.35, 0.24);
+    this.leftArrow.position.set(-4.96, 3.25, 0.24);
     this.leftArrow.castShadow = true;
     this.leftArrow.userData = { action: 'prev', stationId: this.station.id };
     this.root.add(this.leftArrow);
     this.raycastTargets.push(this.leftArrow);
 
     this.rightArrow = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.92, 0.28),
+      new THREE.BoxGeometry(1.1, 0.9, 0.26),
       [arrowMat, arrowMat, arrowMat, arrowMat, rightMat, arrowMat]
     );
-    this.rightArrow.position.set(4.52, 3.35, 0.24);
+    this.rightArrow.position.set(4.96, 3.25, 0.24);
     this.rightArrow.castShadow = true;
     this.rightArrow.userData = { action: 'next', stationId: this.station.id };
     this.root.add(this.rightArrow);
@@ -173,8 +173,8 @@ export class ShowcaseStage {
 
   _buildChalkboard() {
     const g = new THREE.Group();
-    g.position.set(-5.35, 0, 1.35);
-    g.rotation.y = 0.28;
+    g.position.set(-7.05, 0, 0.95);
+    g.rotation.y = 0.26;
 
     const frameMat = new THREE.MeshStandardMaterial({ color: '#c85848', roughness: 0.72 });
     const chalkMat = createChalkboardMaterial();
@@ -205,10 +205,10 @@ export class ShowcaseStage {
     const count = Math.min(this.slides.length, 4);
     if (count <= 1) return;
 
-    const rackX = 5.45;
+    const rackX = 7.15;
     const rack = new THREE.Group();
     rack.position.set(rackX, 0, 0.55);
-    rack.rotation.y = -0.24;
+    rack.rotation.y = -0.22;
 
     // Hanging metallic chains & posts
     [-0.95, 0.95].forEach((cx) => {
@@ -299,7 +299,7 @@ export class ShowcaseStage {
   _buildLanternPost() {
     const m = this.materials;
     const post = new THREE.Group();
-    post.position.set(-5.85, 0, -0.75);
+    post.position.set(-7.55, 0, -1.15);
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 3.8, 8), m.terracotta);
     pole.position.y = 1.9;
@@ -400,10 +400,10 @@ export class ShowcaseStage {
     return true;
   }
 
-  /** Returns ideal world-space camera pose framing header, chalkboard, rack & screen clearly */
+  /** Returns ideal world-space camera pose framing spaced header, chalkboard, arrows & side rack cleanly */
   getCameraFocusPose() {
-    const target = new THREE.Vector3(0.0, 2.95, 0.2);
-    const camPos = new THREE.Vector3(0.0, 3.55, 14.8);
+    const target = new THREE.Vector3(0.0, 3.35, 0.2);
+    const camPos = new THREE.Vector3(0.0, 4.05, 17.8);
     this.root.updateMatrixWorld(true);
     return {
       position: camPos.applyMatrix4(this.root.matrixWorld),

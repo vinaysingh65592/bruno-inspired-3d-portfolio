@@ -260,15 +260,23 @@ export class TrackWorld {
   }
 
   _buildSlidesForStation(st) {
-    // Cross-hub composer: combine slides from EVERY selected source on this hub!
-    const sources = Array.isArray(st.contentSources) && st.contentSources.length
-      ? st.contentSources
-      : [st.contentType || st.id];
-
     const combined = [];
-    for (const src of sources) {
-      if (src === 'none') continue;
-      combined.push(...this._rawSlidesForType(st, src));
+
+    // Primary path: explicit per-slide plan configured in /admin (Hub -> Slide -> Layout + Data!)
+    if (Array.isArray(st.slidePlan)) {
+      for (const spec of st.slidePlan) {
+        if (!spec || spec.enabled === false || !spec.source || spec.source === 'none') continue;
+        combined.push(...this._buildSlidesFromSpec(st, spec));
+      }
+    } else {
+      // Fallback for legacy imported JSON configs without slidePlan
+      const sources = Array.isArray(st.contentSources) && st.contentSources.length
+        ? st.contentSources
+        : [st.contentType || st.id];
+      for (const src of sources) {
+        if (src === 'none') continue;
+        combined.push(...this._buildSlidesFromSpec(st, { source: src, layout: st.layoutMode || 'auto', title: st.label }));
+      }
     }
 
     if (!combined.length) {
@@ -279,398 +287,424 @@ export class TrackWorld {
         ribbonColor: st.color || '#7c3aed',
         headerColor: st.color || '#c85848',
         badge: 'Empty Stop',
-        body: 'No content selected for this hub. Open /admin and click this hub name to pick slides or sections.',
+        body: 'No slides configured for this hub. Open /admin and click this hub name to add slides.',
         accent: st.color || '#7c3aed',
         art: 'cosmic',
       });
     }
 
-    const maxSlides = Math.max(1, Math.min(12, Number(st.maxSlides) || 12));
+    const maxSlides = Math.max(1, Math.min(16, Number(st.maxSlides) || 12));
     return combined.slice(0, maxSlides);
   }
 
   _chunkItems(list, perSlide) {
-    const size = Math.max(1, Math.min(9, Number(perSlide) || 4));
+    const size = Math.max(1, Math.min(12, Number(perSlide) || 4));
     const out = [];
     for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
     return out;
   }
 
-  _rawSlidesForType(st, type) {
-    const { intro, profile, skills, projects, experience, education } = this.data;
-    const layout = st.layoutMode || 'auto';
-    const perSlide = Math.max(1, Math.min(9, Number(st.itemsPerSlide) || 4));
+  _filterSkillsBySpec(source) {
+    const skills = this.data.skills || [];
+    if (!source.includes(':')) return skills;
+    const cats = source.slice(source.indexOf(':') + 1).split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+    if (!cats.length) return skills;
+    return skills.filter((sk) => {
+      const cat = String(sk.category || '').toLowerCase();
+      return cats.some((want) => cat.includes(want));
+    });
+  }
 
-    if (type === 'start' || type === 'intro') {
-      return [
-        {
-          title: intro.headline || profile.name,
-          shortLabel: 'OBJECTIVE',
+  _buildSlidesFromSpec(st, spec) {
+    const { intro, profile, projects = [], experience = [], honors = [], education = [] } = this.data;
+    const source = String(spec.source || 'none');
+    const rawLayout = spec.layout || 'full';
+    const layout = rawLayout === 'slides' ? 'full' : rawLayout === 'auto' ? 'full' : rawLayout;
+    const perSlide = Math.max(1, Math.min(12, Number(spec.itemsPerSlide || st.itemsPerSlide) || 4));
+    const color = spec.accent || st.color || '#7c3aed';
+    const specTitle = spec.title?.trim() || '';
+    const specShort = spec.shortLabel?.trim() || '';
+
+    const contactRows = [
+      ['EMAIL', profile.email, '#d96b43'],
+      ['PHONE', profile.phone, '#4d8b55'],
+      ['LOCATION', profile.location, '#3b82b8'],
+      ['LINKEDIN', profile.linkedin, '#2867b2'],
+      ['GITHUB', profile.github, '#394354'],
+      ['RESUME', profile.resumeUrl || 'Click Get Resume below ↓', '#7c3aed'],
+    ].filter((r) => r[1]);
+
+    // 1. Career Objective / Intro
+    if (source === 'intro' || source === 'start') {
+      if (layout === 'list') {
+        return [{
+          title: specTitle || intro.headline || profile.name,
+          shortLabel: specShort || 'OBJECTIVE',
           ribbon: `${profile.phone} • ${profile.email}`,
-          ribbonColor: '#7c3aed',
-          headerColor: '#c85848',
-          badge: '01 · Career Objective',
-          body: intro.careerObjective,
-          footer: `LINKEDIN: ${profile.linkedin}`,
-          url: profile.linkedin,
-          accent: '#e0633e',
-          art: 'cosmic',
-        },
-        {
-          title: 'PROFILE SUMMARY',
-          shortLabel: 'PROFILE',
-          ribbon: `${profile.role} • ${profile.location}`,
-          ribbonColor: '#2563eb',
-          headerColor: '#b84f4f',
-          badge: profile.availability,
-          body: profile.summary,
-          footer: `GITHUB: ${profile.github}`,
-          url: profile.github,
-          accent: '#3b82f6',
-          art: 'security',
-        },
-        {
-          title: 'AT A GLANCE',
-          shortLabel: 'KEY STATS',
-          ribbon: 'ACADEMICS • CLOUD TIER • SKILLS',
-          ribbonColor: '#7c3aed',
-          headerColor: '#c85848',
-          kind: 'stats',
-          stats: profile.stats || [],
-          accent: '#f59e0b',
-          art: 'cloud',
-        },
-        {
-          title: 'QUICK CONTACT',
-          shortLabel: 'CONTACT',
-          ribbon: 'EMAIL • PHONE • LINKEDIN • GITHUB',
-          ribbonColor: '#db2777',
-          headerColor: '#b8465a',
-          kind: 'contactList',
+          ribbonColor: color, headerColor: color, kind: 'contactList',
           rows: [
-            ['EMAIL', profile.email, '#d96b43'],
+            ['ROLE', profile.role, color],
             ['PHONE', profile.phone, '#4d8b55'],
+            ['EMAIL', profile.email, '#d96b43'],
             ['LOCATION', profile.location, '#3b82b8'],
-            ['LINKEDIN', profile.linkedin, '#2867b2'],
-            ['GITHUB', profile.github, '#394354'],
           ].filter((r) => r[1]),
-          url: `mailto:${profile.email}`,
-          copyText: profile.email,
-          accent: '#ec4899',
-          art: 'contact',
-        },
-      ];
+          accent: color, art: 'cosmic',
+        }];
+      }
+      if (layout === 'grid') {
+        return [{
+          title: specTitle || intro.headline || profile.name,
+          shortLabel: specShort || 'OBJECTIVE',
+          ribbon: `${profile.phone} • ${profile.email}`,
+          ribbonColor: color, headerColor: color, kind: 'genericGrid',
+          badge: 'CAREER OBJECTIVE',
+          items: [
+            { title: 'Objective', subtitle: profile.role, body: intro.careerObjective, accent: color },
+            { title: 'Contact', subtitle: profile.location, body: `${profile.phone} · ${profile.email}`, accent: '#4d8b55' },
+          ],
+          accent: color, art: 'cosmic',
+        }];
+      }
+      return [{
+        title: specTitle || intro.headline || profile.name,
+        shortLabel: specShort || 'OBJECTIVE',
+        ribbon: `${profile.phone} • ${profile.email}`,
+        ribbonColor: '#7c3aed', headerColor: '#c85848',
+        badge: 'Career Objective',
+        body: intro.careerObjective,
+        footer: profile.linkedin ? `LINKEDIN: ${profile.linkedin.replace(/^https?:\/\/(www\.)?/, '')}` : '',
+        url: profile.linkedin, accent: '#e0633e', art: 'cosmic',
+      }];
     }
 
-    if (type === 'profile') {
-      return [
-        {
-          title: 'PROFILE SUMMARY',
-          shortLabel: 'PROFILE',
+    // 2. Profile Summary
+    if (source === 'profile') {
+      if (layout === 'list') {
+        return [{
+          title: specTitle || 'PROFILE SUMMARY',
+          shortLabel: specShort || 'PROFILE',
           ribbon: `${profile.role} • ${profile.location}`,
-          ribbonColor: '#2563eb',
-          headerColor: '#b84f4f',
-          badge: profile.availability,
-          body: profile.summary,
-          footer: `GITHUB: ${profile.github}`,
-          url: profile.github,
-          accent: '#3b82f6',
-          art: 'security',
-        },
-        {
-          title: 'AT A GLANCE',
-          shortLabel: 'KEY STATS',
-          ribbon: 'ACADEMICS • CLOUD TIER • SKILLS',
-          ribbonColor: '#7c3aed',
-          headerColor: '#c85848',
-          kind: 'stats',
-          stats: profile.stats || [],
-          accent: '#f59e0b',
-          art: 'cloud',
-        },
-      ];
+          ribbonColor: color, headerColor: color, kind: 'contactList',
+          rows: [
+            ['NAME', profile.name, color],
+            ['ROLE', profile.role, '#3b82b8'],
+            ['LOCATION', profile.location, '#4d8b55'],
+            ['STATUS', profile.availability, '#d9912b'],
+          ].filter((r) => r[1]),
+          accent: color, art: 'security',
+        }];
+      }
+      if (layout === 'grid') {
+        return [{
+          title: specTitle || 'PROFILE SUMMARY',
+          shortLabel: specShort || 'PROFILE',
+          ribbon: `${profile.role} • ${profile.location}`,
+          ribbonColor: color, headerColor: color, kind: 'genericGrid',
+          badge: 'PROFILE',
+          items: [
+            { title: profile.name, subtitle: profile.role, body: profile.summary, accent: color },
+            { title: 'Availability', subtitle: profile.location, body: profile.availability, accent: '#4d8b55' },
+          ],
+          accent: color, art: 'security',
+        }];
+      }
+      return [{
+        title: specTitle || 'PROFILE SUMMARY',
+        shortLabel: specShort || 'PROFILE',
+        ribbon: `${profile.role} • ${profile.location}`,
+        ribbonColor: '#2563eb', headerColor: '#b84f4f',
+        badge: profile.availability, body: profile.summary,
+        accent: '#3b82f6', art: 'security',
+      }];
     }
 
-    if (type === 'custom') {
-      const custom = Array.isArray(st.customSlides) && st.customSlides.length
-        ? st.customSlides
-        : [
-            {
-              title: st.label,
-              ribbon: `CUSTOM HUB 0${st.number}`,
-              badge: 'Custom Content',
-              body: 'Add or edit your custom slides in /admin → 7. 3D Station & Track.',
-              highlights: [],
-              url: '',
-              accent: st.color || '#7c3aed',
-            },
-          ];
-      return custom.map((c, i) => ({
-        title: c.title || st.label,
-        shortLabel: (c.title || `SLIDE ${i + 1}`).slice(0, 16),
-        ribbon: c.ribbon || st.label,
-        ribbonColor: c.accent || st.color || '#7c3aed',
-        headerColor: c.accent || st.color || '#c85848',
-        badge: c.badge || '',
-        body: c.body || '',
-        highlights: Array.isArray(c.highlights) ? c.highlights : [],
-        footer: c.url ? `PRESS ENTER TO OPEN ${c.url}` : '',
-        url: c.url || '',
-        accent: c.accent || st.color || '#7c3aed',
-        art: 'cosmic',
-      }));
+    // 3. Key Stats
+    if (source === 'stats') {
+      const stats = profile.stats || [];
+      if (layout === 'list') {
+        return [{
+          title: specTitle || 'AT A GLANCE',
+          shortLabel: specShort || 'KEY STATS',
+          ribbon: `${profile.role} • ${profile.location}`,
+          ribbonColor: '#7c3aed', headerColor: '#c85848', kind: 'contactList',
+          rows: stats.map((s) => [s.label.toUpperCase(), s.value, color]),
+          accent: '#f59e0b', art: 'cloud',
+        }];
+      }
+      return [{
+        title: specTitle || 'AT A GLANCE',
+        shortLabel: specShort || 'KEY STATS',
+        ribbon: `${profile.role} • ${profile.location}`,
+        ribbonColor: '#7c3aed', headerColor: '#c85848',
+        kind: 'stats', stats, accent: '#f59e0b', art: 'cloud',
+      }];
     }
 
-    if (type === 'none') {
-      return [
-        {
-          title: st.label,
-          shortLabel: st.shortLabel || st.label,
-          ribbon: `HUB 0${st.number}`,
-          ribbonColor: st.color || '#7c3aed',
-          headerColor: st.color || '#c85848',
-          badge: 'Empty Stop',
-          body: 'No information is currently assigned to this hub. Choose a data section in /admin → 7. 3D Station & Track.',
-          accent: st.color || '#7c3aed',
-          art: 'cosmic',
-        },
-      ];
-    }
-
-    if (type === 'skills') {
-      const mode = st.layoutMode || 'grid';
-      if (mode === 'slides') {
-        return skills.map((sk, i) => ({
-          title: sk.name,
-          shortLabel: sk.name,
-          ribbon: `${String(i + 1).padStart(2, '0')} • ${sk.category}`,
-          ribbonColor: sk.color || '#059669',
-          headerColor: '#3a7a47',
-          badge: sk.level || 'Core',
-          body: sk.note || sk.category,
-          footer: `SKILL ${i + 1} OF ${skills.length}`,
-          accent: sk.color || '#10b981',
-          art: 'skills',
+    // 4. Skills (all OR filtered category e.g. skills:Programming Language)
+    if (source === 'skills' || source.startsWith('skills:')) {
+      const filtered = this._filterSkillsBySpec(source);
+      const list = filtered.length ? filtered : (this.data.skills || []);
+      const groupTitle = specTitle || (source.includes(':') ? source.slice(source.indexOf(':') + 1).replace(/,/g, ' & ') : 'SKILLS ARENA');
+      if (layout === 'grid') {
+        return this._chunkItems(list, Math.max(perSlide, 10)).map((chunk, ci, all) => ({
+          title: all.length > 1 ? `${groupTitle} (${ci + 1})` : groupTitle,
+          shortLabel: specShort || (source.includes(':') ? groupTitle.slice(0, 12) : `ALL ${list.length} GRID`),
+          ribbon: `${list.length} CORE SKILLS & TECHNOLOGIES`,
+          ribbonColor: '#059669', headerColor: '#3a7a47',
+          kind: 'skillsGrid', skills: chunk, accent: '#10b981', art: 'skills',
         }));
       }
-      if (mode === 'list') {
-        return [
-          {
-            title: st.label || 'SKILLS',
-            shortLabel: 'LIST',
-            ribbon: `${skills.length} TECHNOLOGIES`,
-            ribbonColor: '#059669',
-            headerColor: '#3a7a47',
-            kind: 'contactList',
-            rows: skills.slice(0, 5).map((sk, i) => [String(i + 1).padStart(2, '0'), `${sk.name} — ${sk.category}`, sk.color || '#10b981']),
-            accent: '#10b981',
-            art: 'skills',
-          },
-        ];
+      if (layout === 'list') {
+        return [{
+          title: groupTitle,
+          shortLabel: specShort || groupTitle.slice(0, 12),
+          ribbon: `${list.length} SKILLS`,
+          ribbonColor: '#059669', headerColor: '#3a7a47', kind: 'contactList',
+          rows: list.map((sk, i) => [String(i + 1).padStart(2, '0'), `${sk.name} — ${sk.category}`, sk.color || '#10b981']),
+          accent: '#10b981', art: 'skills',
+        }];
       }
-      const chunks = [];
-      chunks.push({
-        title: 'SKILLS ARENA',
-        shortLabel: 'ALL 9 GRID',
-        ribbon: `${skills.length} CORE TECHNOLOGIES & TOOLS`,
-        ribbonColor: '#059669',
-        headerColor: '#3a7a47',
-        kind: 'skillsGrid',
-        skills,
-        accent: '#10b981',
-        art: 'skills',
-      });
-      const groups = [
-        { title: 'LANGUAGES & CORE', label: 'CORE', slice: skills.slice(0, 3), color: '#e0633e' },
-        { title: 'WEB & STYLING', label: 'FRONTEND', slice: skills.slice(3, 6), color: '#3b82b8' },
-        { title: 'DATA & CLOUD', label: 'BACKEND', slice: skills.slice(6, 9), color: '#7c3aed' },
-      ];
-      groups.forEach((g) => {
-        if (!g.slice.length) return;
-        chunks.push({
-          title: g.title,
-          shortLabel: g.label,
-          ribbon: g.slice.map((s) => s.name).join(' • '),
-          ribbonColor: g.color,
-          headerColor: '#3a7a47',
-          badge: 'Skills Spotlight',
-          body: 'Core technologies displayed inside the Skills Arena showcase stage.',
-          tags: g.slice.map((s) => s.name),
-          highlights: g.slice.map((s) => `${s.name} (${s.level || 'Core'}): ${s.note || s.category}`),
-          accent: g.color,
-          art: 'skills',
-        });
-      });
-      return chunks;
+      return [{
+        title: groupTitle,
+        shortLabel: specShort || groupTitle.slice(0, 12),
+        ribbon: list.map((s) => s.name).join(' • '),
+        ribbonColor: color, headerColor: '#3a7a47',
+        badge: source.includes(':') ? 'Skills Group' : `${list.length} Core Skills`,
+        body: 'Configured from the Admin Panel — click this hub in /admin to switch between Grid, List, and Full slide views.',
+        tags: list.map((s) => s.name),
+        highlights: list.map((s) => `${s.name} (${s.level || 'Core'}): ${s.note || s.category}`),
+        accent: color, art: 'skills',
+      }];
     }
 
-    if (type === 'projects') {
+    // 5. Projects
+    if (source === 'projects') {
       if (layout === 'grid') {
-        return this._chunkItems(projects, perSlide).map((chunk, ci) => ({
-          title: st.label || 'PROJECTS',
-          shortLabel: `GRID ${ci + 1}`,
-          ribbon: `${projects.length} PROJECTS`,
-          ribbonColor: '#3b82b8',
-          headerColor: st.color || '#3b82b8',
-          kind: 'genericGrid',
+        return this._chunkItems(projects, perSlide).map((chunk, ci, all) => ({
+          title: specTitle || (all.length > 1 ? `PROJECTS (${ci + 1})` : 'PROJECTS'),
+          shortLabel: specShort || `GRID ${ci + 1}`,
+          ribbon: `${projects.length} PROJECT${projects.length === 1 ? '' : 'S'}`,
+          ribbonColor: '#3b82b8', headerColor: color, kind: 'genericGrid',
           badge: `PROJECTS GRID · PAGE ${ci + 1}`,
           items: chunk.map((p) => ({ title: p.title, subtitle: `${p.category} • ${p.period}`, body: p.description, accent: p.accent })),
-          accent: st.color || '#3b82b8',
-          art: 'warehouse',
+          accent: color, art: 'warehouse',
         }));
       }
       if (layout === 'list') {
         return this._chunkItems(projects, perSlide).map((chunk, ci) => ({
-          title: st.label || 'PROJECTS',
-          shortLabel: `LIST ${ci + 1}`,
-          ribbon: `${projects.length} PROJECTS`,
-          ribbonColor: '#3b82b8',
-          headerColor: st.color || '#3b82b8',
-          kind: 'contactList',
+          title: specTitle || 'PROJECTS',
+          shortLabel: specShort || `LIST ${ci + 1}`,
+          ribbon: `${projects.length} PROJECT${projects.length === 1 ? '' : 'S'}`,
+          ribbonColor: '#3b82b8', headerColor: color, kind: 'contactList',
           rows: chunk.map((p, i) => [String(ci * perSlide + i + 1).padStart(2, '0'), `${p.title} (${p.period})`, p.accent || '#3b82b8']),
-          accent: st.color || '#3b82b8',
-          art: 'warehouse',
+          accent: color, art: 'warehouse',
         }));
       }
       return projects.map((p, i) => ({
-        title: p.title,
-        shortLabel: p.title.split(' ').slice(0, 2).join(' '),
+        title: projects.length === 1 && specTitle ? specTitle : p.title,
+        shortLabel: projects.length === 1 && specShort ? specShort : p.title.split(' ').slice(0, 2).join(' '),
         ribbon: (p.repoUrl || p.demoUrl || p.category).replace(/^https?:\/\//, ''),
-        ribbonColor: '#7c3aed',
-        headerColor: p.accent || '#c85848',
+        ribbonColor: '#7c3aed', headerColor: p.accent || '#c85848',
         badge: `${p.category} • ${p.period}`,
         body: p.description,
         tags: p.tech || [],
         highlights: p.highlights || [],
-        footer: `PRESS ENTER OR CLICK TO OPEN ${p.repoUrl || p.demoUrl || ''}`,
+        footer: (p.repoUrl || p.demoUrl) ? `PRESS ENTER OR CLICK TO OPEN ${p.repoUrl || p.demoUrl}` : `PROJECT ${i + 1} OF ${projects.length}`,
         url: p.repoUrl || p.demoUrl,
-        accent: p.accent || '#3b82f6',
-        art: i === 0 ? 'warehouse' : 'security',
+        accent: p.accent || '#3b82f6', art: 'warehouse',
       }));
     }
 
-    if (type === 'experience') {
+    // 6. Training (experience)
+    if (source === 'experience') {
       if (layout === 'grid') {
         return this._chunkItems(experience, perSlide).map((chunk, ci) => ({
-          title: st.label || 'EXPERIENCE',
-          shortLabel: `GRID ${ci + 1}`,
-          ribbon: `${experience.length} MILESTONES`,
-          ribbonColor: '#d9912b',
-          headerColor: st.color || '#c8643a',
-          kind: 'genericGrid',
-          badge: `EXPERIENCE & HONORS · PAGE ${ci + 1}`,
+          title: specTitle || 'TRAINING',
+          shortLabel: specShort || `GRID ${ci + 1}`,
+          ribbon: `${experience.length} TRAINING PROGRAMS`,
+          ribbonColor: '#d9912b', headerColor: color, kind: 'genericGrid',
+          badge: `TRAINING · PAGE ${ci + 1}`,
           items: chunk.map((e) => ({ title: e.title, subtitle: `${e.org} • ${e.period}`, body: e.description, accent: e.accent })),
-          accent: st.color || '#d9912b',
-          art: 'cloud',
+          accent: color, art: 'cosmic',
         }));
       }
       if (layout === 'list') {
         return this._chunkItems(experience, perSlide).map((chunk, ci) => ({
-          title: st.label || 'EXPERIENCE',
-          shortLabel: `LIST ${ci + 1}`,
-          ribbon: `${experience.length} MILESTONES`,
-          ribbonColor: '#d9912b',
-          headerColor: st.color || '#c8643a',
-          kind: 'contactList',
-          rows: chunk.map((e) => [e.period || e.type, `${e.title} — ${e.org}`, e.accent || '#d9912b']),
-          accent: st.color || '#d9912b',
-          art: 'cloud',
+          title: specTitle || 'TRAINING',
+          shortLabel: specShort || `LIST ${ci + 1}`,
+          ribbon: `${experience.length} TRAINING PROGRAMS`,
+          ribbonColor: '#d9912b', headerColor: color, kind: 'contactList',
+          rows: chunk.map((e) => [e.type || 'Training', `${e.title} — ${e.org}`, e.accent || '#d9912b']),
+          accent: color, art: 'cosmic',
         }));
       }
       return experience.map((item, i) => ({
         title: item.title,
         shortLabel: (item.org || item.title).split(' ').slice(0, 2).join(' '),
         ribbon: `${item.org} • ${item.period}`,
-        ribbonColor: '#7c3aed',
-        headerColor: '#c8643a',
+        ribbonColor: '#7c3aed', headerColor: '#c8643a',
         badge: `${item.type} • ${item.period}`,
         body: item.description,
         highlights: item.highlights || [],
-        footer: `MILESTONE ${i + 1} OF ${experience.length}`,
-        accent: item.accent || '#f59e0b',
-        art: i === 2 ? 'cloud' : 'cosmic',
+        footer: `TRAINING ${i + 1} OF ${experience.length}`,
+        accent: item.accent || '#f59e0b', art: 'cosmic',
       }));
     }
 
-    if (type === 'education') {
+    // 7. Certifications & Achievements (honors)
+    if (source === 'honors') {
+      if (layout === 'grid') {
+        return this._chunkItems(honors, perSlide).map((chunk, ci) => ({
+          title: specTitle || 'CERTS & ACHIEVEMENTS',
+          shortLabel: specShort || `GRID ${ci + 1}`,
+          ribbon: `${honors.length} ITEMS`,
+          ribbonColor: '#10a37f', headerColor: color, kind: 'genericGrid',
+          badge: `CERTS & ACHIEVEMENTS · PAGE ${ci + 1}`,
+          items: chunk.map((h) => ({ title: h.title, subtitle: `${h.type} • ${h.period}`, body: h.description, accent: h.accent })),
+          accent: color, art: 'cloud',
+        }));
+      }
+      if (layout === 'list') {
+        return this._chunkItems(honors, perSlide).map((chunk, ci) => ({
+          title: specTitle || 'CERTS & ACHIEVEMENTS',
+          shortLabel: specShort || `LIST ${ci + 1}`,
+          ribbon: `${honors.length} ITEMS`,
+          ribbonColor: '#10a37f', headerColor: color, kind: 'contactList',
+          rows: chunk.map((h) => [h.type || h.period, `${h.title} (${h.period})`, h.accent || '#10a37f']),
+          accent: color, art: 'cloud',
+        }));
+      }
+      return honors.map((item, i) => ({
+        title: item.title,
+        shortLabel: (item.type || item.title).toUpperCase().slice(0, 14),
+        ribbon: `${item.type} • ${item.period}`,
+        ribbonColor: '#059669', headerColor: '#0f766e',
+        badge: `${item.org} • ${item.period}`,
+        body: item.description,
+        highlights: item.highlights || [],
+        footer: `${String(item.type || 'HONOR').toUpperCase()} ${i + 1} OF ${honors.length}`,
+        accent: item.accent || '#10b981', art: 'cloud',
+      }));
+    }
+
+    // 8. Education
+    if (source === 'education') {
       if (layout === 'grid') {
         return this._chunkItems(education, perSlide).map((chunk, ci) => ({
-          title: st.label || 'EDUCATION',
-          shortLabel: `GRID ${ci + 1}`,
-          ribbon: `${education.length} PROGRAMS`,
-          ribbonColor: '#6d28d9',
-          headerColor: st.color || '#4e58a8',
-          kind: 'genericGrid',
+          title: specTitle || 'EDUCATION',
+          shortLabel: specShort || `GRID ${ci + 1}`,
+          ribbon: `${education.length} PROGRAM${education.length === 1 ? '' : 'S'}`,
+          ribbonColor: '#6d28d9', headerColor: color, kind: 'genericGrid',
           badge: `EDUCATION · PAGE ${ci + 1}`,
           items: chunk.map((e) => ({ title: e.degree, subtitle: `${e.score} • ${e.period}`, body: e.institution, accent: e.accent })),
-          accent: st.color || '#6366f1',
-          art: 'edu',
+          accent: color, art: 'edu',
         }));
       }
       if (layout === 'list') {
         return this._chunkItems(education, perSlide).map((chunk, ci) => ({
-          title: st.label || 'EDUCATION',
-          shortLabel: `LIST ${ci + 1}`,
-          ribbon: `${education.length} PROGRAMS`,
-          ribbonColor: '#6d28d9',
-          headerColor: st.color || '#4e58a8',
-          kind: 'contactList',
+          title: specTitle || 'EDUCATION',
+          shortLabel: specShort || `LIST ${ci + 1}`,
+          ribbon: `${education.length} PROGRAM${education.length === 1 ? '' : 'S'}`,
+          ribbonColor: '#6d28d9', headerColor: color, kind: 'contactList',
           rows: chunk.map((e) => [e.score || e.period, `${e.degree} — ${e.institution}`, e.accent || '#6366f1']),
-          accent: st.color || '#6366f1',
-          art: 'edu',
+          accent: color, art: 'edu',
         }));
       }
       return education.map((edu, i) => ({
-        title: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
-        shortLabel: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
+        title: education.length === 1 && specTitle ? specTitle : edu.degree.replace(/^Bachelor of Technology/i, 'B.TECH'),
+        shortLabel: education.length === 1 && specShort ? specShort : edu.degree.slice(0, 14).toUpperCase(),
         ribbon: `${edu.score} • ${edu.period}`,
-        ribbonColor: '#6d28d9',
-        headerColor: '#4e58a8',
-        badge: `${edu.degree}`,
-        body: edu.institution,
+        ribbonColor: '#6d28d9', headerColor: '#4e58a8',
+        badge: edu.degree, body: edu.institution,
         tags: [edu.score, edu.period].filter(Boolean),
         highlights: edu.highlights || [],
         footer: `ACADEMIC RECORD ${i + 1} OF ${education.length}`,
-        accent: edu.accent || '#6366f1',
-        art: 'edu',
+        accent: edu.accent || '#6366f1', art: 'edu',
       }));
     }
 
-    // Contact Hub — Slide 1: Contact Details + Resume, Slide 2: Simple Query Form
-    return [
-      {
-        title: 'CONTACT DETAILS',
-        shortLabel: 'DETAILS',
+    // 9. Contact Details / Form
+    if (source === 'contact:details') {
+      if (layout === 'grid') {
+        return [{
+          title: specTitle || 'CONTACT DETAILS',
+          shortLabel: specShort || 'DETAILS',
+          ribbon: `${profile.phone} • ${profile.email}`,
+          ribbonColor: '#db2777', headerColor: '#b8465a', kind: 'genericGrid',
+          badge: 'CONTACT INFO', isContactResume: true,
+          items: contactRows.map(([lbl, val, col]) => ({ title: lbl, subtitle: val, body: '', accent: col })),
+          url: `mailto:${profile.email}`, copyText: profile.email, accent: '#ec4899', art: 'contact',
+        }];
+      }
+      return [{
+        title: specTitle || 'CONTACT DETAILS',
+        shortLabel: specShort || 'DETAILS',
         ribbon: `${profile.phone} • ${profile.email}`,
-        ribbonColor: '#db2777',
-        headerColor: '#b8465a',
-        kind: 'contactList',
-        isContactResume: true,
-        rows: [
-          ['EMAIL', profile.email, '#d96b43'],
-          ['PHONE', profile.phone, '#4d8b55'],
-          ['LOCATION', profile.location, '#3b82b8'],
-          ['LINKEDIN', profile.linkedin, '#2867b2'],
-          ['GITHUB', profile.github, '#394354'],
-          ['RESUME', profile.resumeUrl || 'Click Get Resume below ↓', '#7c3aed'],
-        ].filter((r) => r[1]),
-        url: `mailto:${profile.email}`,
-        copyText: profile.email,
-        accent: '#ec4899',
-        art: 'contact',
-      },
-      {
-        title: 'SEND A QUERY',
-        shortLabel: 'QUERY FORM',
+        ribbonColor: '#db2777', headerColor: '#b8465a', kind: 'contactList',
+        isContactResume: true, rows: contactRows,
+        url: `mailto:${profile.email}`, copyText: profile.email, accent: '#ec4899', art: 'contact',
+      }];
+    }
+
+    if (source === 'contact:form') {
+      return [{
+        title: specTitle || 'SEND A QUERY',
+        shortLabel: specShort || 'QUERY FORM',
         ribbon: 'NAME • EMAIL • MESSAGE',
-        ribbonColor: '#7c3aed',
-        headerColor: '#b8465a',
-        kind: 'contactForm',
-        isContactResume: true,
-        accent: '#ec4899',
-        art: 'contact',
-      },
-    ];
+        ribbonColor: '#7c3aed', headerColor: '#b8465a',
+        kind: 'contactForm', isContactResume: true, accent: '#ec4899', art: 'contact',
+      }];
+    }
+
+    if (source === 'contact') {
+      return [
+        ...this._buildSlidesFromSpec(st, { ...spec, source: 'contact:details', layout: layout === 'grid' ? 'grid' : 'list' }),
+        ...this._buildSlidesFromSpec(st, { ...spec, source: 'contact:form', title: 'SEND A QUERY', shortLabel: 'QUERY FORM' }),
+      ];
+    }
+
+    // 10. Custom slide configured right inside the Hub Slide Builder
+    if (source === 'custom') {
+      const custom = Array.isArray(st.customSlides) && st.customSlides.length
+        ? st.customSlides
+        : [{
+            title: specTitle || st.label,
+            ribbon: `CUSTOM · ${st.label}`,
+            badge: 'Custom Slide',
+            body: 'Edit this slide inline in /admin.',
+            highlights: [],
+            url: '',
+            accent: color,
+          }];
+      if (layout === 'grid') {
+        return [{
+          title: specTitle || st.label, shortLabel: specShort || 'CUSTOM GRID',
+          ribbon: `${custom.length} CUSTOM CARDS`, ribbonColor: color, headerColor: color, kind: 'genericGrid',
+          badge: 'CUSTOM GRID',
+          items: custom.map((c) => ({ title: c.title, subtitle: c.badge, body: c.body, accent: c.accent || color })),
+          accent: color, art: 'cosmic',
+        }];
+      }
+      if (layout === 'list') {
+        return [{
+          title: specTitle || st.label, shortLabel: specShort || 'CUSTOM LIST',
+          ribbon: `${custom.length} CUSTOM ITEMS`, ribbonColor: color, headerColor: color, kind: 'contactList',
+          rows: custom.map((c, i) => [String(i + 1).padStart(2, '0'), `${c.title} — ${c.body}`, c.accent || color]),
+          accent: color, art: 'cosmic',
+        }];
+      }
+      return custom.map((c, i) => ({
+        title: c.title || specTitle || st.label,
+        shortLabel: (c.title || `SLIDE ${i + 1}`).slice(0, 16),
+        ribbon: c.ribbon || st.label, ribbonColor: c.accent || color, headerColor: c.accent || color,
+        badge: c.badge || '', body: c.body || '',
+        highlights: Array.isArray(c.highlights) ? c.highlights : [],
+        footer: c.url ? `PRESS ENTER TO OPEN ${c.url}` : '', url: c.url || '',
+        accent: c.accent || color, art: 'cosmic',
+      }));
+    }
+
+    return [];
   }
 
   _buildShowcaseStages() {
@@ -680,13 +714,13 @@ export class TrackWorld {
       let lookAt;
 
       if (st.id === 'start') {
-        // Inner plaza apron facing South (+Z), well clear of the East skill road billboards
-        pos = new THREE.Vector3(10.5, 0, 23.0);
-        lookAt = new THREE.Vector3(10.5, 0, 42);
+        // Inner plaza apron facing South (+Z), well clear of bypass road & skill billboards
+        pos = new THREE.Vector3(12.0, 0, 23.0);
+        lookAt = new THREE.Vector3(12.0, 0, 42);
       } else if (st.id === 'contact') {
-        // Inner SW apron facing South (+Z) directly toward the elevated camera
-        pos = new THREE.Vector3(-25.5, 0, 20.5);
-        lookAt = new THREE.Vector3(-25.5, 0, 38);
+        // Inner SW apron facing South (+Z), >=24m clear of Honors hub & bypass road
+        pos = new THREE.Vector3(-18.5, 0, 21.5);
+        lookAt = new THREE.Vector3(-18.5, 0, 40);
       } else {
         // Outer shoulder facing cleanly back into the road & approaching car
         pos = f.pos.clone().addScaledVector(f.out, 11.4);
@@ -705,12 +739,27 @@ export class TrackWorld {
       this.stages.set(st.id, stage);
       this.raycastTargets.push(...stage.raycastTargets);
 
-      // Solid static collision along stage plinth so the buggy never clips through the workbench
+      // Solid static collision covering plinth, chalkboard, and side thumbnail rack
+      const rotY = stage.root.rotation.y;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
       this.physics.addStaticBox({
         halfExtents: { x: 4.5, y: 1.6, z: 1.6 },
         position: { x: pos.x, y: 1.6, z: pos.z },
-        rotationY: stage.root.rotation.y,
+        rotationY: rotY,
       });
+      this.physics.addStaticBox({
+        halfExtents: { x: 1.0, y: 1.4, z: 0.7 },
+        position: { x: pos.x + (-7.05 * cosR + 0.95 * sinR), y: 1.4, z: pos.z + (7.05 * sinR + 0.95 * cosR) },
+        rotationY: rotY,
+      });
+      if (stage.thumbMeshes.length) {
+        this.physics.addStaticBox({
+          halfExtents: { x: 1.15, y: 2.8, z: 0.5 },
+          position: { x: pos.x + (7.15 * cosR + 0.55 * sinR), y: 2.8, z: pos.z + (-7.15 * sinR + 0.55 * cosR) },
+          rotationY: rotY,
+        });
+      }
     }
   }
 
@@ -719,7 +768,7 @@ export class TrackWorld {
     const skills = this.data.skills || [];
     if (!skills.length) return;
 
-    // Place all 9 sequential billboards along the outer shoulder of the East approach
+    // Place sequential skill billboards along the outer shoulder of the East approach
     // (t = 0.085 -> 0.212), completely clear of Start Plaza and Skills Arena sightlines!
     const startT = 0.085;
     const endT = 0.212;
@@ -783,7 +832,7 @@ export class TrackWorld {
     const density = this.data.trackSettings.hurdleDensity || 'normal';
     const mult = density === 'low' ? 0.55 : density === 'high' ? 1.5 : 1.0;
 
-    const bumpTs = density === 'low' ? [0.33, 0.66] : [0.29, 0.49, 0.66, 0.83];
+    const bumpTs = density === 'low' ? [0.325, 0.735] : [0.30, 0.475, 0.605, 0.735];
     for (const t of bumpTs) {
       const f = this.getStationFrame(t);
       const bump = new THREE.Mesh(new THREE.BoxGeometry(this.roadWidth * 0.86, 0.24, 0.9), m.bump);
@@ -802,7 +851,7 @@ export class TrackWorld {
       });
     }
 
-    const gateTs = density === 'low' ? [0.51] : density === 'high' ? [0.32, 0.51, 0.82] : [0.32, 0.82];
+    const gateTs = density === 'low' ? [0.475] : density === 'high' ? [0.35, 0.605, 0.855] : [0.35, 0.855];
     for (const t of gateTs) {
       const f = this.getStationFrame(t);
       [-3.9, 3.9].forEach((sideOffset) => {
@@ -904,7 +953,7 @@ export class TrackWorld {
     }
 
     const crateGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
-    const crateTs = density === 'low' ? [0.36, 0.69] : density === 'high' ? [0.27, 0.36, 0.46, 0.62, 0.69, 0.86] : [0.36, 0.46, 0.69, 0.86];
+    const crateTs = density === 'low' ? [0.36, 0.70] : density === 'high' ? [0.275, 0.36, 0.45, 0.585, 0.70, 0.86] : [0.36, 0.45, 0.585, 0.86];
     for (const t of crateTs) {
       const f = this.getStationFrame(t);
       const basePos = f.pos.clone().addScaledVector(f.out, -2.5);
@@ -975,15 +1024,31 @@ export class TrackWorld {
     });
   }
 
+  _isNearAnyStage(x, z, clearance = 12.5) {
+    for (const stage of this.stages.values()) {
+      const sp = stage.root.position;
+      if (Math.hypot(x - sp.x, z - sp.z) < clearance) return true;
+      const pose = stage.getCameraFocusPose();
+      // Keep the camera sightline corridor completely free of streetlamps and trees!
+      const dx = pose.position.x - sp.x;
+      const dz = pose.position.z - sp.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - sp.x) * dx + (z - sp.z) * dz) / lenSq));
+      const cx = sp.x + dx * t;
+      const cz = sp.z + dz * t;
+      if (Math.hypot(x - cx, z - cz) < 8.5) return true;
+    }
+    return false;
+  }
+
   _buildStreetlamps() {
     const m = this.materials;
-    // Skip any streetlamp that sits too close to a stage sightline (especially Start/Contact!)
+    // Skip any streetlamp near any hub footprint or focus camera sightline!
     const count = 12;
     for (let i = 0; i < count; i++) {
       const f = this.getStationFrame(i / count + 0.022);
       const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 4.2);
-      if (Math.abs(pos.x - 10.5) < 8 && pos.z > 20 && pos.z < 46) continue;
-      if (Math.abs(pos.x + 25.5) < 8 && pos.z > 18 && pos.z < 42) continue;
+      if (this._isNearAnyStage(pos.x, pos.z, 12.5)) continue;
       const lamp = new THREE.Group();
       lamp.position.set(pos.x, 0, pos.z);
       lamp.rotation.y = f.rotY;
@@ -1122,14 +1187,14 @@ export class TrackWorld {
     };
 
     const treeCoords = [
-      [-14, 0, 'pine', 1.15], [-20, -14, 'round', 1.08], [16, -14, 'pine', 1.12],
-      [25, -2, 'round', 1.08], [30, 12, 'autumn', 1.0], [-30, 4, 'round', 1.0],
+      [-11, -3, 'pine', 1.15], [10, -4, 'round', 1.1],
       [-62, -34, 'pine', 1.25], [-62, 22, 'autumn', 1.2], [-56, 46, 'round', 1.2],
       [62, -32, 'pine', 1.25], [62, 22, 'autumn', 1.2], [56, 46, 'round', 1.22],
       [-38, -50, 'pine', 1.22], [40, -50, 'round', 1.2], [0, -50, 'autumn', 1.25],
       [-26, 49, 'pine', 1.2], [26, 49, 'round', 1.2],
     ];
     for (const [x, z, type, s] of treeCoords) {
+      if (this._isNearAnyStage(x, z, 11.5)) continue;
       const tree = makeTree(type, s);
       tree.position.set(x, 0, z);
       this.scene.add(tree);
