@@ -24,33 +24,63 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 8) {
+function applyLetterSpacing(ctx, value = '0px') {
+  if ('letterSpacing' in ctx) ctx.letterSpacing = value;
+}
+
+function fitFont(ctx, text, { startSize, minSize = 18, weight = 700, family = '"Fredoka", sans-serif', maxWidth }) {
+  const str = String(text || '');
+  let size = startSize;
+  while (size > minSize) {
+    ctx.font = `${weight} ${size}px ${family}`;
+    if (ctx.measureText(str).width <= maxWidth) return size;
+    size -= 2;
+  }
+  ctx.font = `${weight} ${minSize}px ${family}`;
+  return minSize;
+}
+
+function getWrappedLines(ctx, text, maxWidth, maxLines = Infinity) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
   let line = '';
-  let count = 0;
   for (let i = 0; i < words.length; i++) {
     const test = line ? `${line} ${words[i]}` : words[i];
     if (ctx.measureText(test).width > maxWidth && line) {
-      count++;
-      if (count >= maxLines) {
-        ctx.fillText(line.slice(0, -1) + '…', x, y);
-        return y + lineHeight;
+      if (lines.length + 1 >= maxLines) {
+        lines.push(`${line.slice(0, -1)}…`);
+        return lines;
       }
-      ctx.fillText(line, x, y);
+      lines.push(line);
       line = words[i];
-      y += lineHeight;
     } else {
       line = test;
     }
   }
-  if (line) {
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawLines(ctx, lines, x, y, lineHeight) {
+  for (const line of lines) {
     ctx.fillText(line, x, y);
     y += lineHeight;
   }
   return y;
 }
 
-function toMaterial(canvas, emissiveBase = 0.25) {
+function makeScaledCanvas(logicalW, logicalH) {
+  const scale = Math.min(1.5, 2048 / Math.max(logicalW, logicalH));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(logicalW * scale);
+  canvas.height = Math.round(logicalH * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  return { canvas, ctx };
+}
+
+function toMaterial(canvas, emissiveBase = 0.34) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -59,17 +89,14 @@ function toMaterial(canvas, emissiveBase = 0.25) {
     emissive: new THREE.Color('#ffffff'),
     emissiveMap: tex,
     emissiveIntensity: emissiveBase,
-    roughness: 0.48,
+    roughness: 0.46,
     metalness: 0.02,
   });
 }
 
 /** Planked wooden header displaying bold uppercase slide title */
 export function createHeaderTexture(title, plankColor = '#c85848') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 200;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = makeScaledCanvas(1024, 200);
 
   ctx.fillStyle = plankColor;
   ctx.fillRect(0, 0, 1024, 200);
@@ -83,68 +110,76 @@ export function createHeaderTexture(title, plankColor = '#c85848') {
   }
 
   // Slight wood border groove
-  ctx.strokeStyle = 'rgba(255,236,220,0.22)';
+  ctx.strokeStyle = 'rgba(255,236,220,0.24)';
   ctx.lineWidth = 4;
-  ctx.strokeRect(18, 16, 988, 168);
+  ctx.strokeRect(16, 14, 992, 172);
 
   const upper = String(title || '').toUpperCase();
-  const fs = upper.length > 22 ? 64 : upper.length > 15 ? 80 : 96;
-  ctx.font = `700 ${fs}px "Fredoka", "Segoe UI", sans-serif`;
+  applyLetterSpacing(ctx, upper.length > 20 ? '1.5px' : '3px');
+  fitFont(ctx, upper, {
+    startSize: upper.length > 20 ? 94 : upper.length > 14 ? 112 : 128,
+    minSize: 56,
+    weight: 700,
+    family: '"Fredoka", "Segoe UI", sans-serif',
+    maxWidth: 948,
+  });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(30,10,12,0.45)';
-  ctx.fillText(upper, 514, 104);
-  ctx.fillStyle = '#fff3e8';
-  ctx.fillText(upper, 512, 100);
+  ctx.fillStyle = 'rgba(30,10,12,0.48)';
+  ctx.fillText(upper, 515, 106);
+  ctx.fillStyle = '#fff5ea';
+  ctx.fillText(upper, 512, 101);
+  applyLetterSpacing(ctx, '0px');
 
-  return toMaterial(canvas, 0.14);
+  return toMaterial(canvas, 0.18);
 }
 
 /** Floating ribbon strip (URL, email/phone, period, CGPA) straddling the screen top */
 export function createRibbonTexture(text, bgColor = '#7c3aed') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 960;
-  canvas.height = 84;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = makeScaledCanvas(960, 96);
 
   ctx.fillStyle = bgColor;
-  roundRect(ctx, 4, 4, 952, 76, 14);
+  roundRect(ctx, 4, 4, 952, 88, 16);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 3.5;
   ctx.stroke();
 
-  const label = String(text || '').toUpperCase().slice(0, 56);
-  const fs = label.length > 42 ? 25 : label.length > 30 ? 30 : 34;
-  ctx.fillStyle = '#fff9f2';
-  ctx.font = `700 ${fs}px "JetBrains Mono", monospace`;
+  const label = String(text || '').toUpperCase().slice(0, 64);
+  applyLetterSpacing(ctx, '1.6px');
+  fitFont(ctx, label, {
+    startSize: label.length > 42 ? 34 : label.length > 30 ? 40 : 46,
+    minSize: 24,
+    weight: 700,
+    family: '"JetBrains Mono", monospace',
+    maxWidth: 904,
+  });
+  ctx.fillStyle = '#fffaf4';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 480, 44);
+  ctx.fillText(label, 480, 50);
+  applyLetterSpacing(ctx, '0px');
 
-  return toMaterial(canvas, 0.34);
+  return toMaterial(canvas, 0.36);
 }
 
 /** Cute A-frame wooden chalkboard menu matching the reference screenshot */
 export function createChalkboardMaterial() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 360;
-  canvas.height = 480;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = makeScaledCanvas(360, 480);
 
   ctx.fillStyle = '#1b1424';
   ctx.fillRect(0, 0, 360, 480);
 
   // Subtle dusty chalk smudge
   const grad = ctx.createRadialGradient(180, 200, 20, 180, 240, 260);
-  grad.addColorStop(0, 'rgba(216,120,255,0.09)');
+  grad.addColorStop(0, 'rgba(216,120,255,0.1)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 360, 480);
 
-  ctx.strokeStyle = 'rgba(232,121,249,0.55)';
+  ctx.strokeStyle = 'rgba(232,121,249,0.62)';
   ctx.lineWidth = 5;
-  roundRect(ctx, 18, 18, 324, 444, 18);
+  roundRect(ctx, 16, 16, 328, 448, 18);
   ctx.stroke();
 
   const rows = [
@@ -156,33 +191,33 @@ export function createChalkboardMaterial() {
   ];
 
   rows.forEach(([lbl, key], i) => {
-    const y = 92 + i * 74;
-    ctx.fillStyle = '#e879f9';
-    ctx.font = '700 38px "Fredoka", sans-serif';
+    const y = 78 + i * 81;
+    applyLetterSpacing(ctx, '1.2px');
+    ctx.fillStyle = '#f0abfc';
+    ctx.font = '700 44px "Fredoka", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(lbl, 44, y);
+    ctx.fillText(lbl, 34, y);
 
-    ctx.strokeStyle = '#f0abfc';
+    ctx.strokeStyle = '#f5d0fe';
     ctx.lineWidth = 3.5;
-    roundRect(ctx, 224, y - 24, 92, 48, 10);
+    roundRect(ctx, 224, y - 27, 98, 54, 12);
     ctx.stroke();
 
-    ctx.fillStyle = '#fae8ff';
-    ctx.font = `700 ${key.length > 2 ? 22 : 30}px "JetBrains Mono", monospace`;
+    applyLetterSpacing(ctx, '0.5px');
+    ctx.fillStyle = '#fdf4ff';
+    ctx.font = `700 ${key.length > 2 ? 26 : 36}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(key, 270, y + 1);
+    ctx.fillText(key, 273, y + 1);
   });
+  applyLetterSpacing(ctx, '0px');
 
   return toMaterial(canvas, 0.45);
 }
 
 /** Framed mini thumbnail card + bottom label ribbon on the right-side chain rack */
 export function createThumbnailMaterial(slide, isActive) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 360;
-  canvas.height = 200;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = makeScaledCanvas(360, 200);
 
   // Rich miniature art scene background
   drawMiniArtwork(ctx, 360, 200, slide.art || 'code', slide.accent || '#7c3aed');
@@ -197,19 +232,25 @@ export function createThumbnailMaterial(slide, isActive) {
 }
 
 export function createThumbLabelMaterial(label, bg = '#c85848') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 68;
-  const ctx = canvas.getContext('2d');
+  const { canvas, ctx } = makeScaledCanvas(320, 76);
   ctx.fillStyle = bg;
-  roundRect(ctx, 4, 4, 312, 60, 10);
+  roundRect(ctx, 4, 4, 312, 68, 12);
   ctx.fill();
+  const text = String(label || '').toUpperCase().slice(0, 18);
+  applyLetterSpacing(ctx, '1px');
+  fitFont(ctx, text, {
+    startSize: 36,
+    minSize: 24,
+    weight: 700,
+    family: '"Fredoka", sans-serif',
+    maxWidth: 292,
+  });
   ctx.fillStyle = '#fff9f2';
-  ctx.font = '700 26px "Fredoka", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(label || '').toUpperCase().slice(0, 18), 160, 35);
-  return toMaterial(canvas, 0.22);
+  ctx.fillText(text, 160, 39);
+  applyLetterSpacing(ctx, '0px');
+  return toMaterial(canvas, 0.26);
 }
 
 /** High-contrast stylized artwork painted inside thumbnails & screen headers */
@@ -312,325 +353,524 @@ function drawMiniArtwork(ctx, w, h, art, accent) {
 
 /**
  * Main dark-cinema display screen inside the wooden showcase frame.
- * Crisp glowing typography + subtle ambient artwork band so every slide reads effortlessly.
+ * Two-pass layout guarantees generous font sizes, comfortable line/letter/item spacing,
+ * zero clipping, crisp 1.5x texture scaling, and smooth GPU vertical scrolling on tall slides.
  */
 export function createSlideScreenMaterial(slide) {
   const w = 1024;
   const viewH = 620;
-  // Build tall scrollable offscreen canvas if content exceeds a single screen!
-  const estBullets = (slide.highlights || []).length;
-  const estRows = (slide.rows || []).length;
-  const estItems = (slide.items || []).length;
-  let h = viewH;
-  if (slide.kind === 'contactList' && estRows > 5) h = 110 + estRows * 92;
-  else if (slide.kind === 'genericGrid' && estItems > 6) h = 120 + Math.ceil(estItems / 3) * 200;
-  else if (slide.kind === 'skillsGrid' && (slide.skills || []).length > 9) h = 120 + Math.ceil(slide.skills.length / 3) * 162;
-  else if (!slide.kind && (estBullets > 4 || (slide.body || '').length > 260)) h = Math.max(viewH, 420 + estBullets * 92 + Math.ceil((slide.body || '').length / 55) * 40);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
   const accent = slide.accent || '#a855f7';
 
-  // Rich cosmic dark stage backdrop (exact readability contrast from reference screenshot!)
-  const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#0f0b1e');
-  bg.addColorStop(0.65, '#19112b');
-  bg.addColorStop(1, '#241432');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  // Offscreen scratch context used solely to measure exact wrapped heights before allocating the final canvas
+  const measureCtx = document.createElement('canvas').getContext('2d');
 
-  // Subtle decorative glowing halo top-right corner
-  const glow = ctx.createRadialGradient(w * 0.85, viewH * 0.18, 20, w * 0.85, viewH * 0.18, 360);
-  glow.addColorStop(0, `${accent}55`);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
+  // Helper to paint cosmic dark backdrop + scrollbar + return Three.js material
+  const prepareSurface = (h) => {
+    const { canvas, ctx } = makeScaledCanvas(w, h);
 
-  // Faint star speckles
-  ctx.fillStyle = 'rgba(255,248,236,0.3)';
-  for (let i = 0; i < 65; i++) {
-    ctx.fillRect((i * 137) % w, (i * 89) % h, 2, 2);
-  }
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#0f0b1e');
+    bg.addColorStop(0.65, '#19112b');
+    bg.addColorStop(1, '#241432');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
 
-  // Wrap material with GPU repeat/offset when content overflows vertically
-  const finalizeScrollable = () => {
+    // Subtle decorative glowing halo top-right corner
+    const glow = ctx.createRadialGradient(w * 0.85, viewH * 0.18, 20, w * 0.85, viewH * 0.18, 380);
+    glow.addColorStop(0, `${accent}55`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    // Faint star speckles
+    ctx.fillStyle = 'rgba(255,248,236,0.3)';
+    for (let i = 0; i < 65; i++) {
+      ctx.fillRect((i * 137) % w, (i * 89) % h, 2, 2);
+    }
+
+    return { canvas, ctx };
+  };
+
+  const finalize = (canvas, ctx, h) => {
+    applyLetterSpacing(ctx, '0px');
+    const scrollable = h > viewH + 2;
+    if (scrollable) {
+      // High-visibility subtle scroll track along right edge before uploading texture
+      ctx.fillStyle = 'rgba(232,180,255,0.34)';
+      roundRect(ctx, w - 20, 22, 10, h - 44, 5);
+      ctx.fill();
+    }
     const mat = toMaterial(canvas, 0.45);
-    if (h > viewH) {
+    if (scrollable) {
       mat.map.wrapT = THREE.ClampToEdgeWrapping;
       mat.map.repeat.set(1, viewH / h);
       mat.map.offset.set(0, 1 - viewH / h);
       mat.userData.scrollable = true;
-      // Subtle scroll track hint along right edge
-      ctx.fillStyle = 'rgba(216,180,254,0.22)';
-      roundRect(ctx, w - 20, 20, 8, h - 40, 4);
-      ctx.fill();
-      mat.map.needsUpdate = true;
     }
     return mat;
   };
 
   if (slide.kind === 'genericGrid') {
     const items = slide.items || [];
+    const cols = items.length <= 4 ? 2 : 3;
+    const rows = Math.max(1, Math.ceil(items.length / cols));
+    const padX = 46;
+    const gx = 24;
+    const gy = 24;
+    const topY = 92;
+    const cw = (w - padX * 2 - gx * (cols - 1)) / cols;
+    const innerPad = cols === 3 ? 18 : 24;
+    const titleFs = cols === 3 ? 32 : 38;
+    const titleLh = cols === 3 ? 39 : 47;
+    const subFs = cols === 3 ? 21 : 25;
+    const subLh = cols === 3 ? 29 : 34;
+    const bodyFs = cols === 3 ? 21 : 25;
+    const bodyLh = cols === 3 ? 30 : 36;
+
+    const measured = items.map((it) => {
+      applyLetterSpacing(measureCtx, '0.6px');
+      measureCtx.font = `700 ${titleFs}px "Fredoka", sans-serif`;
+      const titleLines = getWrappedLines(measureCtx, it.title || '', cw - innerPad * 2, 2);
+      applyLetterSpacing(measureCtx, '0.4px');
+      measureCtx.font = `600 ${subFs}px "Plus Jakarta Sans", sans-serif`;
+      const subLines = it.subtitle ? getWrappedLines(measureCtx, it.subtitle, cw - innerPad * 2, 2) : [];
+      measureCtx.font = `500 ${bodyFs}px "Plus Jakarta Sans", sans-serif`;
+      const bodyLines = it.body ? getWrappedLines(measureCtx, it.body, cw - innerPad * 2, 6) : [];
+      const cardH =
+        innerPad +
+        titleLines.length * titleLh +
+        (subLines.length ? 10 + subLines.length * subLh : 0) +
+        (bodyLines.length ? 12 + bodyLines.length * bodyLh : 0) +
+        innerPad;
+      return { it, titleLines, subLines, bodyLines, cardH };
+    });
+
+    const minCh = rows === 1 ? 300 : 232;
+    const ch = Math.max(minCh, ...measured.map((m) => m.cardH));
+    const h = Math.max(viewH, topY + rows * ch + (rows - 1) * gy + 36);
+    const { canvas, ctx } = prepareSurface(h);
+
+    applyLetterSpacing(ctx, '1.2px');
     ctx.fillStyle = '#ffe5b8';
-    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.font = '700 28px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(slide.badge || `GRID LAYOUT  •  ${items.length} ITEMS`, 46, 36);
+    ctx.fillText(slide.badge || `GRID LAYOUT  •  ${items.length} ITEMS`, padX, 34);
 
-    const cols = items.length <= 2 ? 2 : items.length <= 4 ? 2 : 3;
-    const rows = Math.max(1, Math.ceil(items.length / cols));
-    const gx = 20;
-    const gy = 18;
-    const cw = (w - 92 - gx * (cols - 1)) / cols;
-    const ch = Math.min(220, (h - 122 - gy * (rows - 1)) / rows);
-
-    items.slice(0, 9).forEach((it, i) => {
+    measured.forEach((m, i) => {
       const r = Math.floor(i / cols);
       const c = i % cols;
-      const x = 46 + c * (cw + gx);
-      const y = 88 + r * (ch + gy);
-      const col = it.accent || accent;
+      const x = padX + c * (cw + gx);
+      const y = topY + r * (ch + gy);
+      const col = m.it.accent || accent;
 
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      roundRect(ctx, x, y, cw, ch, 16);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      roundRect(ctx, x, y, cw, ch, 18);
       ctx.fill();
       ctx.strokeStyle = col;
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      ctx.fillStyle = '#fff8ee';
+      let ty = y + innerPad;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.font = `700 ${cols === 3 ? 25 : 30}px "Fredoka", sans-serif`;
-      ctx.fillText(String(it.title || '').slice(0, cols === 3 ? 16 : 24), x + 16, y + 18);
+      applyLetterSpacing(ctx, '0.6px');
+      ctx.fillStyle = '#fff9f0';
+      ctx.font = `700 ${titleFs}px "Fredoka", sans-serif`;
+      ty = drawLines(ctx, m.titleLines, x + innerPad, ty, titleLh);
 
-      ctx.fillStyle = '#d4c5ec';
-      ctx.font = `600 ${cols === 3 ? 15 : 18}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillText(String(it.subtitle || '').slice(0, cols === 3 ? 26 : 36), x + 16, y + (cols === 3 ? 54 : 62));
+      if (m.subLines.length) {
+        ty += 10;
+        applyLetterSpacing(ctx, '0.4px');
+        ctx.fillStyle = '#e0d3f5';
+        ctx.font = `600 ${subFs}px "Plus Jakarta Sans", sans-serif`;
+        ty = drawLines(ctx, m.subLines, x + innerPad, ty, subLh);
+      }
 
-      if (it.body && ch >= 115) {
-        ctx.fillStyle = '#b9acd4';
-        ctx.font = `500 ${cols === 3 ? 14 : 17}px "Plus Jakarta Sans", sans-serif`;
-        wrapText(ctx, it.body, x + 16, y + (cols === 3 ? 82 : 94), cw - 32, cols === 3 ? 20 : 24, 3);
+      if (m.bodyLines.length) {
+        ty += 12;
+        ctx.fillStyle = '#c8bcdb';
+        ctx.font = `500 ${bodyFs}px "Plus Jakarta Sans", sans-serif`;
+        drawLines(ctx, m.bodyLines, x + innerPad, ty, bodyLh);
       }
     });
-    return finalizeScrollable();
+
+    return finalize(canvas, ctx, h);
   }
 
   if (slide.kind === 'skillsGrid') {
+    const skills = slide.skills || [];
+    const cols = 3;
+    const rows = Math.max(1, Math.ceil(skills.length / cols));
+    const padX = 46;
+    const gx = 20;
+    const gy = 22;
+    const topY = 88;
+    const cw = (w - padX * 2 - gx * (cols - 1)) / cols;
+    const innerPad = 18;
+
+    const measured = skills.map((sk) => {
+      applyLetterSpacing(measureCtx, '0.4px');
+      measureCtx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+      const noteLines = getWrappedLines(measureCtx, sk.note || sk.category || '', cw - innerPad * 2, 3);
+      const cardH = Math.max(222, 122 + noteLines.length * 31 + 20);
+      return { sk, noteLines, cardH };
+    });
+
+    const ch = Math.max(222, ...measured.map((m) => m.cardH));
+    const h = Math.max(viewH, topY + rows * ch + (rows - 1) * gy + 34);
+    const { canvas, ctx } = prepareSurface(h);
+
+    const endNum = String(skills.length).padStart(2, '0');
+    applyLetterSpacing(ctx, '1.2px');
     ctx.fillStyle = '#ffe5b8';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.font = '700 28px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(`ALL ${slide.skills.length} SKILLS  •  SEQUENTIAL ROAD SIGNS 01–0${slide.skills.length}`, 46, 38);
+    ctx.fillText(`ALL ${skills.length} SKILLS  •  ROAD SIGNS 01–${endNum}`, padX, 34);
 
-    const cols = 3;
-    const rows = Math.max(1, Math.ceil(slide.skills.length / cols));
-    const gx = 18;
-    const gy = 16;
-    const cw = (w - 92 - gx * (cols - 1)) / cols;
-    const ch = Math.min(150, (h - 122 - gy * (rows - 1)) / rows);
-
-    slide.skills.forEach((sk, i) => {
+    measured.forEach((m, i) => {
+      const sk = m.sk;
       const r = Math.floor(i / cols);
       const c = i % cols;
-      const x = 46 + c * (cw + gx);
-      const y = 92 + r * (ch + gy);
+      const x = padX + c * (cw + gx);
+      const y = topY + r * (ch + gy);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      roundRect(ctx, x, y, cw, ch, 16);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      roundRect(ctx, x, y, cw, ch, 18);
       ctx.fill();
       ctx.strokeStyle = sk.color || accent;
       ctx.lineWidth = 4;
       ctx.stroke();
 
       ctx.fillStyle = sk.color || accent;
-      roundRect(ctx, x + 14, y + 14, 48, 28, 10);
+      roundRect(ctx, x + innerPad, y + 16, 62, 38, 12);
       ctx.fill();
+      applyLetterSpacing(ctx, '0.8px');
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '700 16px "JetBrains Mono", monospace';
-      ctx.fillText(String(i + 1).padStart(2, '0'), x + 38, y + 28);
+      ctx.font = '700 22px "JetBrains Mono", monospace';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + innerPad + 31, y + 36);
 
-      ctx.fillStyle = '#d4c5ec';
+      applyLetterSpacing(ctx, '0.5px');
+      ctx.fillStyle = '#e0d3f5';
       ctx.textAlign = 'right';
-      ctx.font = '700 15px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(sk.level || 'Core', x + cw - 14, y + 28);
+      ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(sk.level || 'Core', x + cw - innerPad, y + 36);
 
-      ctx.fillStyle = '#fff8ee';
+      ctx.fillStyle = '#fff9f0';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.font = '700 30px "Fredoka", sans-serif';
-      ctx.fillText(sk.name, x + 14, y + 54);
+      applyLetterSpacing(ctx, '0.5px');
+      fitFont(ctx, sk.name || '', {
+        startSize: 40,
+        minSize: 28,
+        weight: 700,
+        family: '"Fredoka", sans-serif',
+        maxWidth: cw - innerPad * 2,
+      });
+      ctx.fillText(sk.name || '', x + innerPad, y + 68);
 
-      ctx.fillStyle = '#b9acd4';
-      ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText((sk.note || sk.category || '').slice(0, 31), x + 14, y + 96);
+      applyLetterSpacing(ctx, '0.4px');
+      ctx.fillStyle = '#cfc3e3';
+      ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+      drawLines(ctx, m.noteLines, x + innerPad, y + 122, 31);
     });
-    return finalizeScrollable();
+
+    return finalize(canvas, ctx, h);
   }
 
   if (slide.kind === 'stats') {
+    const { canvas, ctx } = prepareSurface(viewH);
     const items = slide.stats || [];
-    const gap = 24;
-    const tw = (w - 92 - gap) / 2;
-    const th = 190;
+    const gap = 28;
+    const tw = (w - 96 - gap) / 2;
+    const th = 236;
+    const startY = Math.max(48, (viewH - (2 * th + gap)) / 2);
+
     items.slice(0, 4).forEach((s, i) => {
       const r = Math.floor(i / 2);
       const c = i % 2;
-      const x = 46 + c * (tw + gap);
-      const y = 94 + r * (th + gap);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      const x = 48 + c * (tw + gap);
+      const y = startY + r * (th + gap);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
       roundRect(ctx, x, y, tw, th, 22);
       ctx.fill();
       ctx.strokeStyle = accent;
       ctx.lineWidth = 4;
       ctx.stroke();
 
+      applyLetterSpacing(ctx, '1.2px');
       ctx.fillStyle = '#ffd580';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '700 66px "Fredoka", sans-serif';
-      ctx.fillText(s.value, x + tw / 2, y + 78);
+      fitFont(ctx, s.value, {
+        startSize: 82,
+        minSize: 52,
+        weight: 700,
+        family: '"Fredoka", sans-serif',
+        maxWidth: tw - 44,
+      });
+      ctx.fillText(s.value, x + tw / 2, y + 92);
 
-      ctx.fillStyle = '#e7ddf7';
-      ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(s.label, x + tw / 2, y + 140);
+      applyLetterSpacing(ctx, '0.8px');
+      ctx.fillStyle = '#f0e8fc';
+      fitFont(ctx, s.label, {
+        startSize: 34,
+        minSize: 24,
+        weight: 600,
+        family: '"Plus Jakarta Sans", sans-serif',
+        maxWidth: tw - 44,
+      });
+      ctx.fillText(s.label, x + tw / 2, y + 174);
     });
-    return toMaterial(canvas, 0.45);
+    return finalize(canvas, ctx, viewH);
   }
 
   if (slide.kind === 'contactForm') {
-    const labelColor = '#d8b4fe';
-    const boxFill = 'rgba(255,255,255,0.08)';
-    const boxBorder = 'rgba(236,72,153,0.65)';
+    const { canvas, ctx } = prepareSurface(viewH);
+    const labelColor = '#e2c5ff';
+    const boxFill = 'rgba(255,255,255,0.09)';
+    const boxBorder = 'rgba(236,72,153,0.7)';
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
     const drawField = (lbl, y, fh, placeholder) => {
+      applyLetterSpacing(ctx, '1.5px');
       ctx.fillStyle = labelColor;
-      ctx.font = '700 22px "JetBrains Mono", monospace';
-      ctx.fillText(lbl, 96, y);
+      ctx.font = '700 28px "JetBrains Mono", monospace';
+      ctx.fillText(lbl, 76, y);
       ctx.fillStyle = boxFill;
-      roundRect(ctx, 96, y + 34, w - 192, fh, 16);
+      roundRect(ctx, 76, y + 38, w - 152, fh, 16);
       ctx.fill();
       ctx.strokeStyle = boxBorder;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
-      ctx.fillStyle = 'rgba(241,235,252,0.45)';
-      ctx.font = '500 24px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(placeholder, 120, y + 52);
+      applyLetterSpacing(ctx, '0.5px');
+      ctx.fillStyle = 'rgba(245,240,255,0.52)';
+      ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(placeholder, 102, y + 38 + Math.min(fh / 2, 38));
+      ctx.textBaseline = 'top';
     };
 
-    drawField('NAME', 62, 66, 'Your name');
-    drawField('EMAIL', 184, 66, 'you@example.com');
-    drawField('MESSAGE', 306, 150, 'Write your message...');
+    drawField('NAME', 34, 72, 'Your name');
+    drawField('EMAIL', 166, 72, 'you@example.com');
+    drawField('MESSAGE', 298, 152, 'Write your message...');
 
     // Send button silhouette
     ctx.fillStyle = '#db2777';
-    roundRect(ctx, 96, 514, 300, 62, 31);
+    roundRect(ctx, 76, 514, 344, 72, 36);
     ctx.fill();
+    applyLetterSpacing(ctx, '1px');
     ctx.fillStyle = '#fffaf2';
-    ctx.font = '700 26px "Fredoka", sans-serif';
+    ctx.font = '700 32px "Fredoka", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SEND MESSAGE →', 246, 546);
+    ctx.fillText('SEND MESSAGE →', 248, 551);
 
-    return toMaterial(canvas, 0.45);
+    return finalize(canvas, ctx, viewH);
   }
 
   if (slide.kind === 'contactList') {
-    let y = 84;
-    (slide.rows || []).forEach(([lbl, val, col]) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      roundRect(ctx, 48, y, w - 96, 76, 18);
+    const rows = slide.rows || [];
+    const rowH = 96;
+    const rowGap = 20;
+    const step = rowH + rowGap;
+    const totalRowsH = rows.length ? rows.length * step - rowGap : 0;
+    const h = Math.max(viewH, 42 + totalRowsH + 42);
+    const { canvas, ctx } = prepareSurface(h);
+
+    let y = rows.length && totalRowsH + 84 < viewH ? (viewH - totalRowsH) / 2 : 42;
+    rows.forEach(([lbl, val, col]) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      roundRect(ctx, 44, y, w - 88, rowH, 20);
       ctx.fill();
       ctx.fillStyle = col;
-      roundRect(ctx, 48, y, 186, 76, 18);
+      roundRect(ctx, 44, y, 214, rowH, 20);
       ctx.fill();
+
+      applyLetterSpacing(ctx, '1.2px');
       ctx.fillStyle = '#fffaf2';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '700 22px "JetBrains Mono", monospace';
-      ctx.fillText(lbl, 141, y + 39);
+      fitFont(ctx, lbl, {
+        startSize: 27,
+        minSize: 20,
+        weight: 700,
+        family: '"JetBrains Mono", monospace',
+        maxWidth: 186,
+      });
+      ctx.fillText(lbl, 151, y + rowH / 2 + 1);
+
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#fff8ee';
-      ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(String(val || '').slice(0, 48), 258, y + 39);
-      y += 92;
+      ctx.fillStyle = '#fff9f0';
+      applyLetterSpacing(ctx, '0.6px');
+      const valStr = String(val || '');
+      fitFont(ctx, valStr, {
+        startSize: 33,
+        minSize: 22,
+        weight: 600,
+        family: '"Plus Jakarta Sans", sans-serif',
+        maxWidth: w - 356,
+      });
+      ctx.fillText(valStr, 282, y + rowH / 2 + 1);
+      y += step;
     });
-    return finalizeScrollable();
+    return finalize(canvas, ctx, h);
   }
 
-  // Standard rich showcase slide (Objective / Bio / Project / Experience / Education / Single Contact)
-  let y = 66;
+  // Standard rich showcase slide (Objective / Bio / Project / Experience / Education / Custom)
+  // Pass 1: measure exact height with the big readable typography & generous spacing
+  const padX = 48;
+  const contentW = w - padX * 2;
+  let measureY = 46;
+  let badgeText = '';
+  let badgeFs = 28;
+  let badgeW = 0;
+
+  if (slide.badge) {
+    badgeText = String(slide.badge).toUpperCase();
+    applyLetterSpacing(measureCtx, '1.4px');
+    badgeFs = fitFont(measureCtx, badgeText, {
+      startSize: 28,
+      minSize: 20,
+      weight: 700,
+      family: '"JetBrains Mono", monospace',
+      maxWidth: contentW - 56,
+    });
+    badgeW = Math.min(contentW, measureCtx.measureText(badgeText).width + 58);
+    measureY += 58 + 30;
+  }
+
+  let bodyLines = [];
+  const bodyLh = 56;
+  if (slide.body) {
+    applyLetterSpacing(measureCtx, '0.6px');
+    measureCtx.font = '500 37px "Plus Jakarta Sans", sans-serif';
+    bodyLines = getWrappedLines(measureCtx, slide.body, contentW);
+    measureY += bodyLines.length * bodyLh + 30;
+  }
+
+  const tagRows = [];
+  if (slide.tags?.length) {
+    applyLetterSpacing(measureCtx, '0.7px');
+    measureCtx.font = '700 26px "JetBrains Mono", monospace';
+    let row = [];
+    let rx = 0;
+    for (const t of slide.tags) {
+      const tw = measureCtx.measureText(t).width + 38;
+      if (row.length && rx + tw > contentW) {
+        tagRows.push(row);
+        row = [];
+        rx = 0;
+      }
+      row.push({ text: t, width: tw });
+      rx += tw + 16;
+    }
+    if (row.length) tagRows.push(row);
+    measureY += tagRows.length * (52 + 14) - 14 + 32;
+  }
+
+  const hlMeasured = [];
+  const hlLh = 46;
+  if (slide.highlights?.length) {
+    applyLetterSpacing(measureCtx, '0.5px');
+    measureCtx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+    for (const hl of slide.highlights) {
+      const lines = getWrappedLines(measureCtx, hl, contentW - 30);
+      hlMeasured.push(lines);
+      measureY += lines.length * hlLh + 22;
+    }
+    measureY += 6;
+  }
+
+  if (slide.footer) measureY += 20 + 66 + 34;
+  else measureY += 28;
+
+  const h = Math.max(viewH, Math.ceil(measureY));
+  const { canvas, ctx } = prepareSurface(h);
+
+  // Pass 2: render with identical metrics
+  let y = 46;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
   if (slide.badge) {
     ctx.fillStyle = accent;
-    roundRect(ctx, 48, y, Math.min(w - 96, ctx.measureText(slide.badge).width + 320), 48, 24);
+    roundRect(ctx, padX, y, badgeW, 58, 29);
     ctx.fill();
+    applyLetterSpacing(ctx, '1.4px');
     ctx.fillStyle = '#fffaf2';
-    ctx.font = '700 22px "JetBrains Mono", monospace';
+    ctx.font = `700 ${badgeFs}px "JetBrains Mono", monospace`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(slide.badge.toUpperCase(), 70, y + 25);
-    y += 74;
+    ctx.fillText(badgeText, padX + 29, y + 30);
+    y += 58 + 30;
     ctx.textBaseline = 'top';
   }
 
-  if (slide.body) {
-    ctx.fillStyle = '#f5effd';
-    ctx.font = '500 29px "Plus Jakarta Sans", sans-serif';
-    y = wrapText(ctx, slide.body, 48, y, w - 96, 44, 4) + 18;
+  if (bodyLines.length) {
+    applyLetterSpacing(ctx, '0.6px');
+    ctx.fillStyle = '#f8f3ff';
+    ctx.font = '500 37px "Plus Jakarta Sans", sans-serif';
+    y = drawLines(ctx, bodyLines, padX, y, bodyLh) + 30;
   }
 
-  if (slide.tags?.length) {
-    let px = 48;
-    ctx.font = '700 21px "JetBrains Mono", monospace';
+  if (tagRows.length) {
+    applyLetterSpacing(ctx, '0.7px');
+    ctx.font = '700 26px "JetBrains Mono", monospace';
     ctx.textBaseline = 'middle';
-    slide.tags.slice(0, 6).forEach((t) => {
-      const tw = ctx.measureText(t).width + 30;
-      if (px + tw > w - 48) return;
-      ctx.fillStyle = `${accent}33`;
-      roundRect(ctx, px, y, tw, 42, 21);
-      ctx.fill();
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = '#ffe9be';
-      ctx.fillText(t, px + 15, y + 22);
-      px += tw + 12;
-    });
-    y += 66;
+    for (const row of tagRows) {
+      let px = padX;
+      for (const tag of row) {
+        ctx.fillStyle = `${accent}36`;
+        roundRect(ctx, px, y, tag.width, 52, 26);
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ffe9be';
+        ctx.fillText(tag.text, px + 19, y + 27);
+        px += tag.width + 16;
+      }
+      y += 52 + 14;
+    }
+    y += 18;
     ctx.textBaseline = 'top';
   }
 
-  if (slide.highlights?.length) {
-    ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-    slide.highlights.forEach((hl) => {
-      if (y > h - 92) return;
+  if (hlMeasured.length) {
+    applyLetterSpacing(ctx, '0.5px');
+    ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+    for (const lines of hlMeasured) {
       ctx.fillStyle = accent;
-      ctx.fillRect(48, y + 6, 8, 26);
-      ctx.fillStyle = '#e8def5';
-      y = wrapText(ctx, hl, 70, y, w - 118, 33, 3) + 12;
-    });
+      ctx.fillRect(padX, y + 8, 10, Math.max(30, lines.length * hlLh - 14));
+      ctx.fillStyle = '#eee6fb';
+      y = drawLines(ctx, lines, padX + 30, y, hlLh) + 22;
+    }
   }
 
   if (slide.footer) {
-    ctx.fillStyle = 'rgba(255,255,255,0.09)';
-    roundRect(ctx, 48, h - 78, w - 96, 52, 16);
+    const fy = Math.max(h - 94, y + 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    roundRect(ctx, padX, fy, contentW, 66, 18);
     ctx.fill();
-    ctx.fillStyle = '#ffe5b8';
-    ctx.font = '600 21px "JetBrains Mono", monospace';
+    applyLetterSpacing(ctx, '0.6px');
+    ctx.fillStyle = '#ffe8bd';
+    const footText = String(slide.footer || '');
+    fitFont(ctx, footText, {
+      startSize: 25,
+      minSize: 18,
+      weight: 600,
+      family: '"JetBrains Mono", monospace',
+      maxWidth: contentW - 44,
+    });
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(slide.footer.slice(0, 62), w / 2, h - 52);
+    ctx.fillText(footText, w / 2, fy + 34);
   }
 
-  return finalizeScrollable();
+  return finalize(canvas, ctx, h);
 }

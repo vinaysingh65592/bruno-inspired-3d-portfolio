@@ -100,8 +100,8 @@ export class ShowcaseStage {
     this.root.add(this.headerMesh);
 
     // Floating ribbon strip straddling header/screen seam
-    this.ribbonMesh = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.52, 0.14), m.cream);
-    this.ribbonMesh.position.set(0, 4.98, 0.08);
+    this.ribbonMesh = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.62, 0.14), m.cream);
+    this.ribbonMesh.position.set(0, 4.96, 0.08);
     this.ribbonMesh.castShadow = true;
     this.root.add(this.ribbonMesh);
 
@@ -244,10 +244,10 @@ export class ShowcaseStage {
 
       const labelMat = createThumbLabelMaterial(slide.shortLabel || slide.title, slide.accent || '#c85848');
       this.emissiveMats.push(labelMat);
-      const label = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.31, 0.1), [
+      const label = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.37, 0.1), [
         frameMat, frameMat, frameMat, frameMat, labelMat, frameMat,
       ]);
-      label.position.set(0, -0.54, 0.08);
+      label.position.set(0, -0.56, 0.08);
       cardGroup.add(label);
 
       rack.add(cardGroup);
@@ -400,10 +400,10 @@ export class ShowcaseStage {
     return true;
   }
 
-  /** Returns ideal world-space camera pose framing header, chalkboard, rack & workbench cleanly */
+  /** Returns ideal world-space camera pose framing header, chalkboard, rack & screen clearly */
   getCameraFocusPose() {
-    const target = new THREE.Vector3(0.0, 2.75, 0.2);
-    const camPos = new THREE.Vector3(0.0, 3.45, 16.4);
+    const target = new THREE.Vector3(0.0, 2.95, 0.2);
+    const camPos = new THREE.Vector3(0.0, 3.55, 14.8);
     this.root.updateMatrixWorld(true);
     return {
       position: camPos.applyMatrix4(this.root.matrixWorld),
@@ -439,8 +439,8 @@ export class ShowcaseStage {
       this.screenMesh.scale.set(pop, pop, 1);
     }
 
-    // Night mode glow balance (bright enough to read clearly without blowing out text)
-    const glow = 0.24 + nightFactor * 0.44;
+    // Night mode glow balance (bright enough to read clearly in both Day and Night)
+    const glow = 0.34 + nightFactor * 0.36;
     for (const mat of this.emissiveMats) mat.emissiveIntensity = glow;
     for (const mat of this.lampMats) mat.emissiveIntensity = 0.7 + nightFactor * 1.8;
   }
