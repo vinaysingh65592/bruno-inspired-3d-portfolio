@@ -61,9 +61,9 @@ export class Physics {
     groundBody.updateAABB();
     this.world.addBody(groundBody);
 
-    // Solid outer perimeter walls enclosing the entire circuit arena
-    const boundX = 72;
-    const boundZ = 58;
+    // Solid outer perimeter walls enclosing the entire circuit & 3D resume galleries
+    const boundX = 82;
+    const boundZ = 68;
     const walls = [
       { pos: [0, 3, -boundZ], half: [boundX + 2, 4, 1.2] },
       { pos: [0, 3, boundZ], half: [boundX + 2, 4, 1.2] },

@@ -169,6 +169,7 @@ export class Experience {
 
     this.hud.setCameraLabel(this.camera.mode);
     this._bindShortcuts();
+    this._bindBoardClicks();
 
     this.sizes.onResize(() => {
       this.camera.resize();
@@ -190,6 +191,36 @@ export class Experience {
     };
     this.time.onTick((dt, elapsed) => this._update(dt, elapsed));
     this._loop();
+  }
+
+  _bindBoardClicks() {
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+
+    this._onPointerDown = (e) => { downX = e.clientX; downY = e.clientY; };
+    this._onPointerUp = (e) => {
+      if (!this.started || this.hud.isDrawerOpen()) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera.instance);
+      const hits = this.raycaster.intersectObjects(this.world.clickableMeshes, false);
+      const stationId = hits[0]?.object?.userData?.stationId;
+      if (stationId) {
+        const st = this.world.stations.find((s) => s.id === stationId);
+        if (st) {
+          this.audio.unlock();
+          this.audio.playArrivalChime();
+          this.hud.openStationDrawer(st);
+        }
+      }
+    };
+
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
   }
 
   _bindShortcuts() {
@@ -365,6 +396,8 @@ export class Experience {
   dispose() {
     if (this._raf) cancelAnimationFrame(this._raf);
     window.removeEventListener('storage', this._onStorage);
+    if (this._onPointerDown) this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    if (this._onPointerUp) this.canvas.removeEventListener('pointerup', this._onPointerUp);
     this.sizes.dispose();
     this.input.dispose();
     this.audio.dispose();

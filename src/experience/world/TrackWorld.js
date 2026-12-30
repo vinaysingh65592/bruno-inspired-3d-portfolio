@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import {
+  createContactBoardMaterial,
+  createEducationBoardMaterial,
+  createExperienceBoardMaterial,
+  createIntroBoardMaterial,
+  createMiniPlaqueMaterial,
+  createProfileBoardMaterial,
+  createProjectBoardMaterial,
+  createSkillsGridBoardMaterial,
+} from './BoardTextures.js';
 
 const GLYPHS = {
   A: ['01110', '10001', '11111', '10001', '10001'],
@@ -32,12 +41,13 @@ const GLYPHS = {
 };
 
 /**
- * Continuous 3D circuit world driven by portfolio data (editable via /admin):
- * - Smooth closed CatmullRomCurve3 road ribbon (frustumCulled=false, offset above y=0)
- * - 6 resume stations with glowing parking rings, sky beacons, and themed 3D monuments
- * - 9 sequential roadside skill billboards lining the road into the Skills Arena
- * - Interactive hurdles scaled by hurdleDensity (speed bumps, cones, crates, jump ramp, low barrier gates)
- * - Track streetlamps, perimeter hills, trees, drifting clouds, knockable infield letters
+ * Continuous 3D circuit world displaying EVERY resume section directly in 3D:
+ * - Start Plaza: Objective + Contact hero board, Profile Summary + Stats board, knockable VINAY letters
+ * - Skills Road & Arena: 9 sequential roadside skill billboards + full 3x3 Skills Grid wall
+ * - Projects Showcase: dedicated illuminated 3D billboard per project (Tile Warehouse, Student Security System)
+ * - Experience & Honors: dedicated 3D billboard per milestone (Softpro India, Samsung Camp, Google Cloud Legend)
+ * - Education Plaza: dedicated 3D billboard per degree (B.Tech DDU Gorakhpur, Diploma Govt Polytechnic)
+ * - Contact Hub: giant 3D contact card + 4 glowing contact link signpost pillars
  */
 export class TrackWorld {
   constructor(scene, materials, physics, data) {
@@ -49,6 +59,7 @@ export class TrackWorld {
     this.stations = [];
     this.skillBillboards = [];
     this.emissiveSigns = [];
+    this.clickableMeshes = [];
     this.lampMats = [];
     this.lampLights = [];
     this.beacons = [];
@@ -58,22 +69,21 @@ export class TrackWorld {
     this.boostRings = [];
     this.discoveredSkills = new Set();
 
-    // Continuous counter-clockwise oval-circuit loop around the diorama
     this.curve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0, 0, 36),    // t = 0.00 Start Plaza (facing East +X)
+        new THREE.Vector3(0, 0, 36),
         new THREE.Vector3(24, 0, 36),
         new THREE.Vector3(44, 0, 26),
         new THREE.Vector3(48, 0, 4),
-        new THREE.Vector3(46, 0, -14),  // ~Skills Arena
+        new THREE.Vector3(46, 0, -14),
         new THREE.Vector3(38, 0, -32),
-        new THREE.Vector3(20, 0, -36),  // ~Projects Showcase
+        new THREE.Vector3(20, 0, -36),
         new THREE.Vector3(0, 0, -36),
-        new THREE.Vector3(-22, 0, -36), // ~Experience & Honors
+        new THREE.Vector3(-22, 0, -36),
         new THREE.Vector3(-42, 0, -28),
-        new THREE.Vector3(-48, 0, -6),  // ~Education Plaza
+        new THREE.Vector3(-48, 0, -6),
         new THREE.Vector3(-46, 0, 18),
-        new THREE.Vector3(-28, 0, 32),  // ~Contact Hub
+        new THREE.Vector3(-28, 0, 32),
         new THREE.Vector3(-12, 0, 36),
       ],
       true,
@@ -86,6 +96,7 @@ export class TrackWorld {
     this._buildGround();
     this._buildCircuitRibbon();
     this._buildStations();
+    this._buildResume3DGalleries();
     this._buildSkillBillboards();
     this._buildHurdles();
     this._buildInfieldLetters();
@@ -96,27 +107,85 @@ export class TrackWorld {
   getStationFrame(t) {
     const pos = this.curve.getPointAt(((t % 1) + 1) % 1);
     const tan = this.curve.getTangentAt(((t % 1) + 1) % 1).normalize();
-    // Outward normal pointing away from island center (clockwise-left / right of CCW path)
     const out = new THREE.Vector3(tan.z, 0, -tan.x).normalize();
-    const rotY = Math.atan2(-tan.x, -tan.z); // chassis forward is local -Z
+    const rotY = Math.atan2(-tan.x, -tan.z);
     return { pos, tan, out, rotY };
+  }
+
+  /** Reusable sunlit/night-lit freestanding 3D billboard monument */
+  _placeInfoBoard({ x, z, lookAt, width, height, frontMat, accent = '#e0633e', stationId, iconType = null }) {
+    const m = this.materials;
+    const board = new THREE.Group();
+    board.position.set(x, 0, z);
+    board.lookAt(lookAt.x, 0, lookAt.z);
+
+    // Ground plinth
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.56, 1.8), m.cream);
+    plinth.position.y = 0.28;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    board.add(plinth);
+
+    // Twin dark-wood support posts
+    const postOffset = width * 0.42;
+    const postH = height + 1.55;
+    [-postOffset, postOffset].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), m.woodDark);
+      post.position.set(px, postH / 2 + 0.2, -0.26);
+      post.castShadow = true;
+      board.add(post);
+    });
+
+    // Subtle colored backing frame
+    const frameMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.55, metalness: 0.05 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.26, height + 0.26, 0.24), frameMat);
+    frame.position.set(0, height / 2 + 1.15, -0.14);
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    board.add(frame);
+
+    // High-res illuminated display face
+    this.emissiveSigns.push(frontMat);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), frontMat);
+    face.position.set(0, height / 2 + 1.15, 0.0);
+    face.frustumCulled = false;
+    face.userData.stationId = stationId;
+    board.add(face);
+    this.clickableMeshes.push(face);
+
+    // Solid frame collision only along the plinth base
+    this.physics.addStaticBox({
+      halfExtents: { x: width * 0.5 + 0.15, y: 1.8, z: 0.85 },
+      position: { x, y: 1.8, z },
+      rotationY: board.rotation.y,
+    });
+
+    if (iconType) {
+      const icon = this._buildStationIcon(iconType, accent);
+      icon.position.set(0, height + 2.05, -0.12);
+      board.add(icon);
+      this.animatedProps.push({ obj: icon, baseY: height + 2.05, speed: 0.72 });
+    }
+
+    board.frustumCulled = false;
+    this.scene.add(board);
+    return board;
   }
 
   _buildGround() {
     const m = this.materials;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), m.ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), m.ground);
     ground.rotation.x = -Math.PI * 0.5;
     ground.receiveShadow = true;
     ground.frustumCulled = false;
     this.scene.add(ground);
 
-    // Subtle tabletop diorama slab edge
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(242, 6, 242), m.hillClay);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(282, 6, 282), m.hillClay);
     skirt.position.y = -3.01;
     skirt.frustumCulled = false;
     this.scene.add(skirt);
 
-    // Subtle raised infield stunt shortcut strip connecting South Plaza (0, 36) <-> North straight (0, -36)
+    // Central stunt highway connecting South Plaza <-> North straightaway
     const bypassBorder = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 70), m.roadBorder);
     bypassBorder.rotation.x = -Math.PI * 0.5;
     bypassBorder.position.set(0, 0.018, 0);
@@ -135,7 +204,6 @@ export class TrackWorld {
     const m = this.materials;
     const segments = 160;
     const halfW = this.roadWidth * 0.5;
-    const borderW = halfW + 0.65;
 
     const buildRibbon = (widthHalf, y, mat) => {
       const positions = [];
@@ -169,16 +237,13 @@ export class TrackWorld {
       this.scene.add(mesh);
     };
 
-    // Layer heights gently staggered to eliminate z-fighting completely
-    buildRibbon(borderW, 0.016, m.roadBorder);
+    buildRibbon(halfW + 0.65, 0.016, m.roadBorder);
     buildRibbon(halfW, 0.025, m.road);
 
-    // Dashed centerline stripes
     const dashGeo = new THREE.PlaneGeometry(0.28, 2.2);
     dashGeo.rotateX(-Math.PI * 0.5);
-    const dashCount = 68;
-    for (let i = 0; i < dashCount; i++) {
-      const f = this.getStationFrame(i / dashCount);
+    for (let i = 0; i < 68; i++) {
+      const f = this.getStationFrame(i / 68);
       const dash = new THREE.Mesh(dashGeo, m.roadStripe);
       dash.position.set(f.pos.x, 0.042, f.pos.z);
       dash.rotation.y = f.rotY;
@@ -186,11 +251,9 @@ export class TrackWorld {
       this.scene.add(dash);
     }
 
-    // Visual track curb blocks framing curves gently outside the road
     const curbGeo = new THREE.BoxGeometry(0.55, 0.22, 1.5);
     for (let i = 0; i < 64; i++) {
-      const t = i / 64;
-      const f = this.getStationFrame(t);
+      const f = this.getStationFrame(i / 64);
       const side = i % 2 === 0 ? 1 : -1;
       const pos = f.pos.clone().addScaledVector(f.out, side * (halfW + 0.85));
       const curb = new THREE.Mesh(curbGeo, i % 4 < 2 ? m.terracotta : m.cream);
@@ -202,7 +265,6 @@ export class TrackWorld {
   }
 
   _buildStations() {
-    const m = this.materials;
     const settings = this.data.trackSettings;
     const showBeacons = settings.showBeacons !== false;
 
@@ -211,7 +273,6 @@ export class TrackWorld {
       const group = new THREE.Group();
       group.position.set(f.pos.x, 0.055, f.pos.z);
 
-      // Glowing parking ring slightly offset above road
       const ringMat = new THREE.MeshBasicMaterial({
         color: st.color,
         transparent: true,
@@ -238,66 +299,21 @@ export class TrackWorld {
       disc.frustumCulled = false;
       group.add(disc);
 
-      // Tall translucent sky beacon beam (frustumCulled = false!)
       const beaconMat = new THREE.MeshBasicMaterial({
         color: st.color,
         transparent: true,
-        opacity: showBeacons ? 0.1 : 0,
+        opacity: showBeacons ? 0.09 : 0,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
-      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 26, 20, 1, true), beaconMat);
-      beacon.position.y = 13;
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 28, 20, 1, true), beaconMat);
+      beacon.position.y = 14;
       beacon.frustumCulled = false;
       beacon.visible = showBeacons;
       group.add(beacon);
       this.beacons.push({ mesh: beacon, mat: beaconMat, baseOn: showBeacons });
 
       this.scene.add(group);
-
-      // Place station monument & illuminated signboard on the outer shoulder
-      const monumentPos = f.pos.clone().addScaledVector(f.out, 8.6);
-      const mon = new THREE.Group();
-      mon.position.set(monumentPos.x, 0, monumentPos.z);
-      // Face toward the road & camera
-      mon.lookAt(f.pos.x, 0, f.pos.z);
-
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.7, 2.8), m.cream);
-      plinth.position.y = 0.35;
-      plinth.castShadow = true;
-      plinth.receiveShadow = true;
-      mon.add(plinth);
-
-      [-2.1, 2.1].forEach((px) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.8, 0.32), m.woodDark);
-        post.position.set(px, 2.1, -0.35);
-        post.castShadow = true;
-        mon.add(post);
-      });
-
-      const signMat = m.createStationSignMaterial(st);
-      this.emissiveSigns.push(signMat);
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.72, 0.24), [
-        m.cream, m.cream, m.cream, m.cream, signMat, m.cream,
-      ]);
-      sign.position.set(0, 3.05, -0.25);
-      sign.castShadow = true;
-      mon.add(sign);
-
-      // Unique miniature 3D centerpiece icon atop each station
-      const icon = this._buildStationIcon(st.id, st.color);
-      icon.position.set(0, 5.1, -0.2);
-      mon.add(icon);
-      this.animatedProps.push({ obj: icon, baseY: 5.1, speed: 0.75 });
-
-      this.scene.add(mon);
-
-      // Solid static collision box around monument plinth
-      this.physics.addStaticBox({
-        halfExtents: { x: 2.75, y: 1.8, z: 1.35 },
-        position: { x: monumentPos.x, y: 1.8, z: monumentPos.z },
-        rotationY: mon.rotation.y,
-      });
 
       this.stations.push({
         ...st,
@@ -306,11 +322,192 @@ export class TrackWorld {
         spawnX: f.pos.x,
         spawnZ: f.pos.z,
         spawnRotY: f.rotY,
+        frame: f,
         radius: 4.5,
         ring,
         disc,
         pulse: 0,
       });
+    }
+  }
+
+  /**
+   * Builds full, high-resolution, illuminated 3D billboards for EVERY piece of
+   * resume information across all 6 stops — readable right inside the 3D scene!
+   */
+  _buildResume3DGalleries() {
+    const { intro, profile, skills, projects, experience, education } = this.data;
+
+    // 1. START PLAZA — Career Objective & Profile Summary boards facing South (+Z) right inside the plaza apron!
+    this._placeInfoBoard({
+      x: 10.6,
+      z: 26.8,
+      lookAt: { x: 10.6, z: 42 },
+      width: 8.0,
+      height: 4.35,
+      frontMat: createIntroBoardMaterial(intro, profile),
+      accent: '#e0633e',
+      stationId: 'start',
+      iconType: 'start',
+    });
+    this._placeInfoBoard({
+      x: -10.6,
+      z: 26.8,
+      lookAt: { x: -10.6, z: 42 },
+      width: 7.4,
+      height: 3.9,
+      frontMat: createProfileBoardMaterial(profile),
+      accent: '#3d7ea6',
+      stationId: 'start',
+    });
+
+    // 2. SKILLS ARENA — Giant 3D Skills Grid Monument Wall on outer East shoulder
+    const skillsSt = this.stations.find((s) => s.id === 'skills');
+    if (skillsSt) {
+      const f = skillsSt.frame;
+      const p = f.pos.clone().addScaledVector(f.out, 11.2);
+      this._placeInfoBoard({
+        x: p.x,
+        z: p.z,
+        lookAt: f.pos,
+        width: 8.8,
+        height: 5.3,
+        frontMat: createSkillsGridBoardMaterial(skills),
+        accent: skillsSt.color,
+        stationId: 'skills',
+        iconType: 'skills',
+      });
+    }
+
+    // 3. PROJECTS SHOWCASE — Dedicated full 3D billboard for EACH project (outer North side, facing South +Z!)
+    const projSt = this.stations.find((s) => s.id === 'projects');
+    if (projSt && projects.length) {
+      const f = projSt.frame;
+      const spacing = 8.4;
+      const center = f.pos.clone().addScaledVector(f.out, 11.4);
+      projects.forEach((proj, i) => {
+        const offset = (i - (projects.length - 1) / 2) * spacing;
+        const bp = center.clone().addScaledVector(f.tan, offset);
+        const look = f.pos.clone().addScaledVector(f.tan, offset);
+        this._placeInfoBoard({
+          x: bp.x,
+          z: bp.z,
+          lookAt: look,
+          width: 7.5,
+          height: 4.55,
+          frontMat: createProjectBoardMaterial(proj, i, projects.length),
+          accent: proj.accent || projSt.color,
+          stationId: 'projects',
+          iconType: i === 0 ? 'projects' : null,
+        });
+      });
+    }
+
+    // 4. EXPERIENCE & HONORS — Dedicated full 3D billboard for EACH milestone (outer North-West side, facing South!)
+    const expSt = this.stations.find((s) => s.id === 'experience');
+    if (expSt && experience.length) {
+      const f = expSt.frame;
+      const spacing = 7.6;
+      const center = f.pos.clone().addScaledVector(f.out, 11.4);
+      experience.forEach((item, i) => {
+        const offset = (i - (experience.length - 1) / 2) * spacing;
+        const bp = center.clone().addScaledVector(f.tan, offset);
+        const look = f.pos.clone().addScaledVector(f.tan, offset);
+        this._placeInfoBoard({
+          x: bp.x,
+          z: bp.z,
+          lookAt: look,
+          width: 6.9,
+          height: 3.8,
+          frontMat: createExperienceBoardMaterial(item, i, experience.length),
+          accent: item.accent || expSt.color,
+          stationId: 'experience',
+          iconType: i === Math.floor(experience.length / 2) ? 'experience' : null,
+        });
+      });
+    }
+
+    // 5. EDUCATION PLAZA — Dedicated full 3D billboard for EACH degree (outer West side, facing East!)
+    const eduSt = this.stations.find((s) => s.id === 'education');
+    if (eduSt && education.length) {
+      const f = eduSt.frame;
+      const spacing = 8.0;
+      const center = f.pos.clone().addScaledVector(f.out, 11.4);
+      education.forEach((edu, i) => {
+        const offset = (i - (education.length - 1) / 2) * spacing;
+        const bp = center.clone().addScaledVector(f.tan, offset);
+        const look = f.pos.clone().addScaledVector(f.tan, offset);
+        this._placeInfoBoard({
+          x: bp.x,
+          z: bp.z,
+          lookAt: look,
+          width: 7.2,
+          height: 3.8,
+          frontMat: createEducationBoardMaterial(edu, i, education.length),
+          accent: edu.accent || eduSt.color,
+          stationId: 'education',
+          iconType: i === 0 ? 'education' : null,
+        });
+      });
+    }
+
+    // 6. CONTACT HUB — Full 3D Contact Board facing South (+Z) inside SW apron + 4 glowing contact link pillars!
+    const contactSt = this.stations.find((s) => s.id === 'contact');
+    if (contactSt) {
+      this._placeInfoBoard({
+        x: -26.5,
+        z: 21.5,
+        lookAt: { x: -26.5, z: 38 },
+        width: 7.8,
+        height: 4.4,
+        frontMat: createContactBoardMaterial(profile),
+        accent: contactSt.color,
+        stationId: 'contact',
+        iconType: 'contact',
+      });
+
+      // 4 freestanding glowing 3D contact link pillars flanking the board
+      const pillars = [
+        { label: 'Phone', value: profile.phone, color: '#4d8b55', x: -34.2, z: 24.5 },
+        { label: 'Email', value: profile.email, color: '#d96b43', x: -34.2, z: 21.0 },
+        { label: 'LinkedIn', value: 'Connect Profile', color: '#2867b2', x: -18.8, z: 24.5 },
+        { label: 'GitHub', value: 'vinaysingh65592', color: '#394354', x: -18.8, z: 21.0 },
+      ];
+      for (const pl of pillars) {
+        const g = new THREE.Group();
+        g.position.set(pl.x, 0, pl.z);
+        g.lookAt(pl.x, 0, pl.z + 12);
+
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.5, 8), this.materials.woodDark);
+        post.position.y = 1.25;
+        post.castShadow = true;
+        g.add(post);
+
+        const plaqueMat = createMiniPlaqueMaterial(pl.label, pl.value, pl.color);
+        this.emissiveSigns.push(plaqueMat);
+        const plaque = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.98, 0.16), [
+          this.materials.cream, this.materials.cream, this.materials.cream,
+          this.materials.cream, plaqueMat, this.materials.cream,
+        ]);
+        plaque.position.y = 2.05;
+        plaque.castShadow = true;
+        plaque.userData.stationId = 'contact';
+        g.add(plaque);
+        this.clickableMeshes.push(plaque);
+
+        const orbMat = new THREE.MeshStandardMaterial({
+          color: pl.color,
+          emissive: pl.color,
+          emissiveIntensity: 0.7,
+          roughness: 0.2,
+        });
+        this.lampMats.push(orbMat);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), orbMat);
+        orb.position.y = 2.8;
+        g.add(orb);
+
+        this.scene.add(g);
+      }
     }
   }
 
@@ -320,53 +517,49 @@ export class TrackWorld {
     const cream = this.materials.cream;
 
     if (id === 'start') {
-      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.25, 4), mat);
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 4), mat);
       flag.castShadow = true;
       group.add(flag);
     } else if (id === 'skills') {
-      const geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-      [[-0.35, -0.2, 0], [0.35, -0.2, 0], [0, 0.35, 0]].forEach(([x, y, z]) => {
+      const geo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+      [[-0.32, -0.18, 0], [0.32, -0.18, 0], [0, 0.32, 0]].forEach(([x, y, z]) => {
         const b = new THREE.Mesh(geo, mat);
         b.position.set(x, y, z);
         b.castShadow = true;
         group.add(b);
       });
     } else if (id === 'projects') {
-      const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.45, 0.14, 36, 8), mat);
+      const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.42, 0.13, 36, 8), mat);
       knot.castShadow = true;
       group.add(knot);
     } else if (id === 'experience') {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.3, 0.72, 12), mat);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.28, 0.65, 12), mat);
       cup.position.y = 0.2;
       cup.castShadow = true;
       group.add(cup);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.28, 0.66), cream);
-      base.position.y = -0.35;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.24, 0.6), cream);
+      base.position.y = -0.3;
       group.add(base);
     } else if (id === 'education') {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 1.15), mat);
-      cap.position.y = 0.2;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.13, 1.05), mat);
+      cap.position.y = 0.18;
       cap.rotation.y = Math.PI * 0.25;
       cap.castShadow = true;
       group.add(cap);
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 0.4, 8), cream);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.36, 8), cream);
       head.position.y = -0.05;
       group.add(head);
     } else {
-      const env = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.25), cream);
+      const env = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.66, 0.22), cream);
       env.castShadow = true;
       group.add(env);
-      const seal = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat);
-      seal.position.z = 0.16;
+      const seal = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
+      seal.position.z = 0.15;
       group.add(seal);
     }
     return group;
   }
 
-  /**
-   * Places the 9 sequential roadside skill billboards along the road leading
-   * from Start Plaza (t = 0.00) directly into the Skills Arena (t = 0.24).
-   */
   _buildSkillBillboards() {
     const m = this.materials;
     const skills = this.data.skills || [];
@@ -380,14 +573,12 @@ export class TrackWorld {
       const skill = skills[i];
       const t = count === 1 ? (startT + endT) * 0.5 : startT + (i / (count - 1)) * (endT - startT);
       const f = this.getStationFrame(t);
-      // Place slightly outside alternating shoulders so every sign reads clearly while approaching
       const side = i % 2 === 0 ? 1 : -1;
       const dist = this.roadWidth * 0.5 + 2.45;
       const pos = f.pos.clone().addScaledVector(f.out, side * dist);
 
       const board = new THREE.Group();
       board.position.set(pos.x, 0, pos.z);
-      // Angle toward approaching cars (slightly behind current tangent point)
       const lookTarget = f.pos.clone().addScaledVector(f.tan, -5.5);
       board.lookAt(lookTarget.x, 0, lookTarget.z);
 
@@ -404,9 +595,10 @@ export class TrackWorld {
       ]);
       panel.position.y = 2.65;
       panel.castShadow = true;
+      panel.userData.stationId = 'skills';
       board.add(panel);
+      this.clickableMeshes.push(panel);
 
-      // Little glowing status bulb atop each sign (lights up green when passed!)
       const bulbMat = new THREE.MeshStandardMaterial({
         color: skill.color || '#e0633e',
         emissive: skill.color || '#e0633e',
@@ -424,13 +616,7 @@ export class TrackWorld {
         position: { x: pos.x, y: 1.2, z: pos.z },
       });
 
-      this.skillBillboards.push({
-        index: i,
-        skill,
-        x: f.pos.x,
-        z: f.pos.z,
-        bulbMat,
-      });
+      this.skillBillboards.push({ index: i, skill, x: f.pos.x, z: f.pos.z, bulbMat });
     }
   }
 
@@ -439,7 +625,6 @@ export class TrackWorld {
     const density = this.data.trackSettings.hurdleDensity || 'normal';
     const mult = density === 'low' ? 0.55 : density === 'high' ? 1.5 : 1.0;
 
-    // 1. Speed bumps across circuit straightaways
     const bumpTs = density === 'low' ? [0.33, 0.66] : [0.29, 0.49, 0.66, 0.83];
     for (const t of bumpTs) {
       const f = this.getStationFrame(t);
@@ -459,7 +644,6 @@ export class TrackWorld {
       });
     }
 
-    // 2. Low barrier gates (solid side posts + knockable dynamic striped boom crossbar!)
     const gateTs = density === 'low' ? [0.51] : density === 'high' ? [0.32, 0.51, 0.82] : [0.32, 0.82];
     for (const t of gateTs) {
       const f = this.getStationFrame(t);
@@ -493,7 +677,6 @@ export class TrackWorld {
       });
     }
 
-    // 3. Snag-free wooden jump ramp along the central infield stunt bypass (+ boost ring!)
     const addRamp = (x, z, width, length, angleRad, rotY) => {
       const thickness = 1.1;
       const absAngle = Math.abs(angleRad);
@@ -516,7 +699,6 @@ export class TrackWorld {
       });
     };
 
-    // Main infield jump ramp launching North (-Z) through golden hoop
     addRamp(0, -1, 5.2, 6.6, -0.32, Math.PI);
     const hoop = new THREE.Mesh(
       new THREE.TorusGeometry(2.3, 0.22, 10, 28),
@@ -527,11 +709,9 @@ export class TrackWorld {
     this.boostRings.push({ mesh: hoop, pos: new THREE.Vector3(0, 2.5, -7.2), cooldown: 0 });
 
     if (density !== 'low') {
-      // Bonus stunt jump along the spacious South-East inner apron
-      addRamp(18, 12, 4.8, 6.2, -0.3, -Math.PI * 0.5);
+      addRamp(18, 10, 4.8, 6.2, -0.3, -Math.PI * 0.5);
     }
 
-    // 4. Knockable traffic cones & destructible/pushable wooden crates along circuit curves
     const coneBaseGeo = new THREE.BoxGeometry(0.66, 0.1, 0.66);
     const coneTopGeo = new THREE.ConeGeometry(0.28, 0.78, 8);
     const coneMat = new THREE.MeshStandardMaterial({ color: '#ff6f42', roughness: 0.55 });
@@ -623,7 +803,7 @@ export class TrackWorld {
         }
         const cx = cursorX + w / 2;
         const cy = h / 2 + 0.02;
-        const cz = 17.5;
+        const cz = 15.5;
         group.position.set(cx, cy, cz);
         this.scene.add(group);
         this.physics.addDynamicBox(group, {
@@ -642,20 +822,15 @@ export class TrackWorld {
     const count = 14;
     for (let i = 0; i < count; i++) {
       const f = this.getStationFrame(i / count + 0.018);
-      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.2);
+      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.6);
       const lamp = new THREE.Group();
       lamp.position.set(pos.x, 0, pos.z);
       lamp.rotation.y = f.rotY;
 
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.8, 8), m.metalDark);
-      pole.position.y = 2.4;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.2, 8), m.metalDark);
+      pole.position.y = 2.6;
       pole.castShadow = true;
       lamp.add(pole);
-
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.15), m.metalDark);
-      arm.position.set(-0.45, 4.7, 0);
-      arm.rotation.y = Math.PI * 0.5;
-      lamp.add(arm);
 
       const bulbMat = new THREE.MeshStandardMaterial({
         color: '#fff4d4',
@@ -665,15 +840,14 @@ export class TrackWorld {
       });
       this.lampMats.push(bulbMat);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), bulbMat);
-      bulb.position.set(-0.85, 4.55, 0);
+      bulb.position.set(-0.4, 5.05, 0);
       lamp.add(bulb);
 
       this.scene.add(lamp);
 
-      // Attach a few real warm PointLights evenly around the circuit for atmospheric Night Mode
       if (i % 3 === 0) {
-        const pl = new THREE.PointLight('#ffd07a', 0, 22, 1.5);
-        pl.position.set(pos.x, 4.3, pos.z);
+        const pl = new THREE.PointLight('#ffd07a', 0, 26, 1.4);
+        pl.position.set(pos.x, 4.9, pos.z);
         this.scene.add(pl);
         this.lampLights.push(pl);
       }
@@ -683,14 +857,14 @@ export class TrackWorld {
   _buildDecor() {
     const m = this.materials;
 
-    // Rolling perimeter hills (frustumCulled = false on large backdrop silhouettes)
+    // Rolling perimeter hills pushed comfortably behind the outer 3D galleries
     const hillGeo = new THREE.SphereGeometry(1, 20, 14);
     const hills = [
-      [-68, -58, 28, 16, 22, m.hillGreen], [-18, -68, 34, 20, 20, m.hillClay],
-      [34, -66, 30, 18, 20, m.hillGreen], [74, -42, 24, 15, 28, m.hillClay],
-      [80, 12, 24, 14, 30, m.hillGreen], [68, 56, 28, 15, 22, m.hillClay],
-      [-76, 8, 24, 16, 32, m.hillClay], [-68, 54, 28, 15, 22, m.hillGreen],
-      [0, 70, 42, 12, 18, m.hillGreen],
+      [-76, -68, 30, 17, 22, m.hillGreen], [-18, -78, 38, 22, 22, m.hillClay],
+      [38, -76, 34, 19, 22, m.hillGreen], [86, -46, 26, 16, 30, m.hillClay],
+      [90, 12, 26, 15, 34, m.hillGreen], [76, 62, 30, 16, 22, m.hillClay],
+      [-88, 10, 26, 17, 34, m.hillClay], [-76, 62, 30, 16, 22, m.hillGreen],
+      [0, 78, 46, 12, 18, m.hillGreen],
     ];
     for (const [x, z, rx, ry, rz, mat] of hills) {
       const h = new THREE.Mesh(hillGeo, mat);
@@ -701,7 +875,6 @@ export class TrackWorld {
       this.scene.add(h);
     }
 
-    // Stylized trees kept clear of the circuit ribbon & monuments
     const makeTree = (type, s) => {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.34 * s, 1.8 * s, 7), m.woodDark);
@@ -726,16 +899,14 @@ export class TrackWorld {
       return g;
     };
 
+    // Scenic trees placed clear of every 3D billboard & road corridor
     const treeCoords = [
-      // Infield groves
-      [-20, 4, 'pine', 1.2], [-26, -12, 'round', 1.1], [-14, -18, 'autumn', 1.05],
-      [18, -14, 'pine', 1.15], [26, -2, 'round', 1.1], [24, 18, 'autumn', 1.0],
-      [-18, 22, 'round', 1.0], [16, 24, 'pine', 1.05],
-      // Outer scenic groves
-      [-60, -28, 'pine', 1.3], [-60, 18, 'autumn', 1.25], [-52, 42, 'round', 1.2],
-      [60, -26, 'pine', 1.35], [62, 16, 'autumn', 1.2], [54, 42, 'round', 1.25],
-      [-32, -52, 'pine', 1.3], [32, -52, 'round', 1.2], [0, -54, 'autumn', 1.3],
-      [-22, 50, 'pine', 1.25], [22, 50, 'round', 1.25],
+      [-14, 0, 'pine', 1.15], [-20, -14, 'round', 1.08], [16, -14, 'pine', 1.12],
+      [25, -2, 'round', 1.08], [30, 12, 'autumn', 1.0], [-30, 4, 'round', 1.0],
+      [-70, -34, 'pine', 1.35], [-72, 22, 'autumn', 1.3], [-60, 48, 'round', 1.25],
+      [70, -32, 'pine', 1.38], [72, 22, 'autumn', 1.25], [60, 48, 'round', 1.28],
+      [-38, -60, 'pine', 1.35], [40, -60, 'round', 1.25], [0, -64, 'autumn', 1.35],
+      [-26, 54, 'pine', 1.28], [26, 54, 'round', 1.28],
     ];
     for (const [x, z, type, s] of treeCoords) {
       const tree = makeTree(type, s);
@@ -744,7 +915,6 @@ export class TrackWorld {
       this.swayTrees.push({ obj: tree, phase: Math.random() * Math.PI * 2 });
     }
 
-    // Drifting clouds
     const cloudMat = new THREE.MeshStandardMaterial({ color: '#fff9ef', roughness: 0.96 });
     const puffGeo = new THREE.SphereGeometry(1, 12, 9);
     for (let i = 0; i < 14; i++) {
@@ -753,10 +923,10 @@ export class TrackWorld {
         const puff = new THREE.Mesh(puffGeo, cloudMat);
         const s = 2.4 + (p === 1 ? 1.4 : 0);
         puff.scale.set(s * 1.35, s * 0.72, s);
-        puff.position.set((p - 1) * 2.6, (p === 1 ? 0.8 : 0), 0);
+        puff.position.set((p - 1) * 2.6, p === 1 ? 0.8 : 0, 0);
         c.add(puff);
       }
-      c.position.set((Math.random() - 0.5) * 180, 28 + Math.random() * 14, (Math.random() - 0.5) * 140);
+      c.position.set((Math.random() - 0.5) * 200, 30 + Math.random() * 14, (Math.random() - 0.5) * 160);
       c.frustumCulled = false;
       this.scene.add(c);
       this.clouds.push({ group: c, speed: 0.7 + Math.random() * 0.9 });
@@ -764,35 +934,32 @@ export class TrackWorld {
   }
 
   update(dt, elapsed, buggyPos, nightFactor, onEvent) {
-    // Animate station icons
     for (const a of this.animatedProps) {
       a.obj.rotation.y += dt * a.speed;
       a.obj.position.y = a.baseY + Math.sin(elapsed * 2 + a.baseY) * 0.18;
     }
 
-    // Illuminate signs, beacons & streetlamps automatically in Night Mode
-    const signGlow = 0.08 + nightFactor * 0.92;
+    // Crisp illuminated boards in Night Mode without blowing out dark text
+    const signGlow = 0.08 + nightFactor * 0.64;
     for (const mat of this.emissiveSigns) mat.emissiveIntensity = signGlow;
 
-    const lampGlow = 0.2 + nightFactor * 3.2;
+    const lampGlow = 0.22 + nightFactor * 3.1;
     for (const mat of this.lampMats) mat.emissiveIntensity = lampGlow;
-    for (const pl of this.lampLights) pl.intensity = nightFactor * 28;
+    for (const pl of this.lampLights) pl.intensity = nightFactor * 30;
 
     for (const b of this.beacons) {
       if (!b.baseOn) continue;
-      b.mat.opacity = 0.09 + nightFactor * 0.22;
+      b.mat.opacity = 0.08 + nightFactor * 0.2;
     }
 
-    // Drift clouds & breeze sway
     for (const c of this.clouds) {
       c.group.position.x += c.speed * dt;
-      if (c.group.position.x > 105) c.group.position.x = -105;
+      if (c.group.position.x > 115) c.group.position.x = -115;
     }
     for (const t of this.swayTrees) {
       t.obj.rotation.z = Math.sin(elapsed * 0.85 + t.phase) * 0.016;
     }
 
-    // Boost hoop detection
     for (const r of this.boostRings) {
       if (r.cooldown > 0) r.cooldown -= dt;
       r.mesh.rotation.z += dt * 1.1;
@@ -802,11 +969,9 @@ export class TrackWorld {
       }
     }
 
-    // Sequential skill billboard discovery as you drive past them
     for (const sb of this.skillBillboards) {
       if (this.discoveredSkills.has(sb.index)) continue;
-      const dist = Math.hypot(buggyPos.x - sb.x, buggyPos.z - sb.z);
-      if (dist < 6.5) {
+      if (Math.hypot(buggyPos.x - sb.x, buggyPos.z - sb.z) < 6.8) {
         this.discoveredSkills.add(sb.index);
         sb.bulbMat.emissiveIntensity = 2.8;
         sb.bulbMat.color.set('#6ee7b7');
@@ -815,7 +980,6 @@ export class TrackWorld {
       }
     }
 
-    // Check glowing station parking rings
     let nearestStation = null;
     let bestDist = Infinity;
     for (const s of this.stations) {
