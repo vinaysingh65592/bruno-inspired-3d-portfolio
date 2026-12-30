@@ -587,7 +587,7 @@ export class AdminPanel {
             <label class="inline-check"><input type="checkbox" name="autoOpenDrawer" ${ts.autoOpenDrawer !== false ? 'checked' : ''} /> Auto-open on stop</label>
           </div>
         </div>
-        <h3 style="margin:12px 0 6px;font-size:15px">Hubs / Stations — Labels, Colors & Assigned Data</h3>
+        <h3 style="margin:12px 0 6px;font-size:15px">Hubs / Stations — Labels, Output Data & Clear Controls</h3>
         <div class="admin-list">
           ${ts.stations
             .map(
@@ -601,14 +601,23 @@ export class AdminPanel {
                   ['experience', 'Experience & Honors'],
                   ['education', 'Education Slides'],
                   ['contact', 'Contact Details + Query Form'],
-                  ['none', 'Blank / Custom Stop'],
+                  ['custom', 'Custom Slides (Edit Below)'],
+                  ['none', 'Empty (No Data Shown)'],
                 ];
+                const customSlides = Array.isArray(st.customSlides) ? st.customSlides : [];
                 return `
             <div class="admin-item compact" data-st="${i}">
+              <div class="admin-item-head">
+                <strong>#0${st.number} · ${escapeHtml(st.label)}</strong>
+                <div class="admin-item-tools">
+                  <button type="button" class="tool-btn" data-edit-ct="${escapeHtml(ct)}" ${ct === 'none' || ct === 'profile' || ct === 'custom' ? 'disabled' : ''}>Edit Data →</button>
+                  <button type="button" class="tool-btn danger" data-clear-st="${i}" ${ct === 'none' ? 'disabled' : ''}>Delete Info</button>
+                </div>
+              </div>
               <div class="admin-row">
-                <label>#0${st.number} Full Label <input data-sfield="label" value="${escapeHtml(st.label)}" /></label>
+                <label>Full Label <input data-sfield="label" value="${escapeHtml(st.label)}" /></label>
                 <label>Show Data on This Hub
-                  <select data-sfield="contentType">
+                  <select data-sfield="contentType" data-ct-select="${i}">
                     ${opts.map(([v, l]) => `<option value="${v}" ${ct === v ? 'selected' : ''}>${l}</option>`).join('')}
                   </select>
                 </label>
@@ -617,6 +626,38 @@ export class AdminPanel {
                 <label>HUD Chip Label <input data-sfield="shortLabel" value="${escapeHtml(st.shortLabel || st.label)}" /></label>
                 <label>Ring / Beacon Color <input type="color" data-sfield="color" value="${escapeHtml(st.color)}" /></label>
               </div>
+              ${
+                ct === 'custom'
+                  ? `<div style="border-top:1px solid #e0cfba;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                      <div class="admin-item-head">
+                        <span style="font-size:12px;font-weight:700;color:#6d28d9">Custom Slides (${customSlides.length})</span>
+                        <button type="button" class="tool-btn" data-add-custom="${i}">+ Add Custom Slide</button>
+                      </div>
+                      ${customSlides
+                        .map(
+                          (cs, ci) => `
+                        <div class="admin-item" style="background:#fff" data-cst="${i}" data-csi="${ci}">
+                          <div class="admin-item-head">
+                            <span style="font-size:12px;font-weight:700">Slide ${ci + 1}</span>
+                            <button type="button" class="tool-btn danger" data-del-custom="${i}:${ci}">Remove</button>
+                          </div>
+                          <div class="admin-row three">
+                            <label>Title <input data-cfield="title" value="${escapeHtml(cs.title || '')}" /></label>
+                            <label>Ribbon Text <input data-cfield="ribbon" value="${escapeHtml(cs.ribbon || '')}" /></label>
+                            <label>Badge <input data-cfield="badge" value="${escapeHtml(cs.badge || '')}" /></label>
+                          </div>
+                          <label>Body Text <textarea data-cfield="body" rows="2">${escapeHtml(cs.body || '')}</textarea></label>
+                          <label>Bullets (one per line) <textarea data-cfield="highlights" rows="2">${escapeHtml((cs.highlights || []).join('\n'))}</textarea></label>
+                          <div class="admin-row">
+                            <label>Link URL (optional) <input data-cfield="url" value="${escapeHtml(cs.url || '')}" /></label>
+                            <label>Accent Color <input type="color" data-cfield="accent" value="${escapeHtml(cs.accent || st.color || '#7c3aed')}" /></label>
+                          </div>
+                        </div>`
+                        )
+                        .join('')}
+                    </div>`
+                  : ''
+              }
             </div>`;
               }
             )
@@ -625,9 +666,9 @@ export class AdminPanel {
         <button type="submit" class="admin-btn primary">Save Track & Station Settings</button>
       </form>
     `;
-    main.querySelector('#form-track').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
+    const syncTrackFromDom = () => {
+      const form = main.querySelector('#form-track');
+      const fd = new FormData(form);
       ts.defaultTheme = fd.get('defaultTheme');
       ts.hurdleDensity = fd.get('hurdleDensity');
       ts.showBeacons = fd.get('showBeacons') === 'on';
@@ -637,6 +678,83 @@ export class AdminPanel {
           ts.stations[i][el.dataset.sfield] = el.value.trim();
         });
       });
+      main.querySelectorAll('[data-cst]').forEach((card) => {
+        const si = Number(card.dataset.cst);
+        const ci = Number(card.dataset.csi);
+        if (!Array.isArray(ts.stations[si].customSlides)) ts.stations[si].customSlides = [];
+        const slide = ts.stations[si].customSlides[ci];
+        if (!slide) return;
+        card.querySelectorAll('[data-cfield]').forEach((el) => {
+          const f = el.dataset.cfield;
+          if (f === 'highlights') slide.highlights = el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+          else slide[f] = el.value.trim();
+        });
+      });
+    };
+
+    // Re-render inline custom slide editor immediately when switching dropdown to/from Custom
+    main.querySelectorAll('[data-ct-select]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        syncTrackFromDom();
+        const si = Number(sel.dataset.ctSelect);
+        if (sel.value === 'custom' && !ts.stations[si].customSlides?.length) {
+          ts.stations[si].customSlides = [
+            { title: ts.stations[si].label, ribbon: '', badge: 'Custom', body: '', highlights: [], url: '', accent: ts.stations[si].color || '#7c3aed' },
+          ];
+        }
+        this._persist(`Updated data type for ${ts.stations[si].label}`);
+        this._renderTrackTab(main);
+      });
+    });
+
+    main.querySelectorAll('[data-add-custom]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncTrackFromDom();
+        const si = Number(btn.dataset.addCustom);
+        if (!Array.isArray(ts.stations[si].customSlides)) ts.stations[si].customSlides = [];
+        ts.stations[si].customSlides.push({
+          title: 'New Custom Slide', ribbon: '', badge: '', body: '', highlights: [], url: '', accent: ts.stations[si].color || '#7c3aed',
+        });
+        this._persist('Custom slide added!');
+        this._renderTrackTab(main);
+      });
+    });
+
+    main.querySelectorAll('[data-del-custom]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncTrackFromDom();
+        const [si, ci] = btn.dataset.delCustom.split(':').map(Number);
+        ts.stations[si].customSlides?.splice(ci, 1);
+        this._persist('Custom slide removed!');
+        this._renderTrackTab(main);
+      });
+    });
+
+    main.querySelectorAll('[data-clear-st]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncTrackFromDom();
+        const idx = Number(btn.dataset.clearSt);
+        ts.stations[idx].contentType = 'none';
+        this._persist(`Cleared data from ${ts.stations[idx].label}!`);
+        this._renderTrackTab(main);
+      });
+    });
+
+    main.querySelectorAll('[data-edit-ct]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ct = btn.dataset.editCt;
+        const tabMap = { intro: 'intro', skills: 'skills', projects: 'projects', experience: 'experience', education: 'education', contact: 'profile' };
+        const nextTab = tabMap[ct];
+        if (!nextTab) return;
+        this.activeTab = nextTab;
+        this.root.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === nextTab));
+        this._renderTabContent();
+      });
+    });
+
+    main.querySelector('#form-track').addEventListener('submit', (e) => {
+      e.preventDefault();
+      syncTrackFromDom();
       this._persist('Track & Station settings saved!');
     });
   }

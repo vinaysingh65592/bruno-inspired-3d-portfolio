@@ -353,6 +353,36 @@ export class TrackWorld {
       ];
     }
 
+    if (type === 'custom') {
+      const custom = Array.isArray(st.customSlides) && st.customSlides.length
+        ? st.customSlides
+        : [
+            {
+              title: st.label,
+              ribbon: `CUSTOM HUB 0${st.number}`,
+              badge: 'Custom Content',
+              body: 'Add or edit your custom slides in /admin → 7. 3D Station & Track.',
+              highlights: [],
+              url: '',
+              accent: st.color || '#7c3aed',
+            },
+          ];
+      return custom.map((c, i) => ({
+        title: c.title || st.label,
+        shortLabel: (c.title || `SLIDE ${i + 1}`).slice(0, 16),
+        ribbon: c.ribbon || st.label,
+        ribbonColor: c.accent || st.color || '#7c3aed',
+        headerColor: c.accent || st.color || '#c85848',
+        badge: c.badge || '',
+        body: c.body || '',
+        highlights: Array.isArray(c.highlights) ? c.highlights : [],
+        footer: c.url ? `PRESS ENTER TO OPEN ${c.url}` : '',
+        url: c.url || '',
+        accent: c.accent || st.color || '#7c3aed',
+        art: 'cosmic',
+      }));
+    }
+
     if (type === 'none') {
       return [
         {
@@ -361,8 +391,8 @@ export class TrackWorld {
           ribbon: `HUB 0${st.number}`,
           ribbonColor: st.color || '#7c3aed',
           headerColor: st.color || '#c85848',
-          badge: 'Custom Stop',
-          body: 'Assign any data section to this hub inside /admin → 7. 3D Station & Track.',
+          badge: 'Empty Stop',
+          body: 'No information is currently assigned to this hub. Choose a data section in /admin → 7. 3D Station & Track.',
           accent: st.color || '#7c3aed',
           art: 'cosmic',
         },
