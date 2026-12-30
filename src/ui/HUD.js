@@ -137,10 +137,16 @@ export class HUD {
         </div>
       </div>
 
-      <aside class="station-drawer hidden" id="station-drawer" aria-label="Station details">
-        <button class="drawer-close" id="drawer-close" type="button" aria-label="Close drawer">×</button>
-        <div id="drawer-content"></div>
-      </aside>
+      <div class="stage-bar hidden" id="stage-bar" role="toolbar" aria-label="3D Stage Controls">
+        <button class="stage-btn" id="stage-prev" type="button">← Prev</button>
+        <div class="stage-info">
+          <strong id="stage-bar-title"></strong>
+          <span id="stage-bar-count"></span>
+        </div>
+        <button class="stage-btn" id="stage-next" type="button">Next →</button>
+        <button class="stage-btn accent hidden" id="stage-open" type="button">Open ↗</button>
+        <button class="stage-btn exit" id="stage-exit" type="button">Exit (ESC)</button>
+      </div>
     `;
 
     this.welcomeOverlay = this.root.querySelector('#welcome-overlay');
@@ -151,8 +157,10 @@ export class HUD {
     this.promptEl = this.root.querySelector('#zone-prompt');
     this.promptTitle = this.root.querySelector('#prompt-title');
     this.promptSub = this.root.querySelector('#prompt-sub');
-    this.drawer = this.root.querySelector('#station-drawer');
-    this.drawerContent = this.root.querySelector('#drawer-content');
+    this.stageBar = this.root.querySelector('#stage-bar');
+    this.stageBarTitle = this.root.querySelector('#stage-bar-title');
+    this.stageBarCount = this.root.querySelector('#stage-bar-count');
+    this.stageOpenBtn = this.root.querySelector('#stage-open');
     this.themeBtn = this.root.querySelector('#btn-theme');
     this.cameraBtn = this.root.querySelector('#btn-camera');
     this.soundBtn = this.root.querySelector('#btn-sound');
@@ -195,7 +203,10 @@ export class HUD {
     });
 
     this.promptEl.addEventListener('click', () => this.cb.onInteract?.());
-    this.root.querySelector('#drawer-close').addEventListener('click', () => this.closeDrawer());
+    this.root.querySelector('#stage-prev').addEventListener('click', () => this.cb.onStagePrev?.());
+    this.root.querySelector('#stage-next').addEventListener('click', () => this.cb.onStageNext?.());
+    this.stageOpenBtn.addEventListener('click', () => this.cb.onStageOpenLink?.());
+    this.root.querySelector('#stage-exit').addEventListener('click', () => this.cb.onStageExit?.());
 
     this._bindTouchControls();
   }
@@ -271,13 +282,27 @@ export class HUD {
   }
 
   updatePrompt(station) {
-    if (!station || this.isDrawerOpen()) {
+    if (!station || !this.stageBar.classList.contains('hidden')) {
       this.promptEl.classList.add('hidden');
       return;
     }
     this.promptTitle.textContent = `0${station.number} · ${station.label}`;
-    this.promptSub.textContent = 'Parked in zone — press E or stop to open';
+    this.promptSub.textContent = 'Parked in zone — press E or stop to focus 3D stage';
     this.promptEl.classList.remove('hidden');
+  }
+
+  setStageBar(station, stage) {
+    const isFocused = Boolean(station && stage);
+    this.root.classList.toggle('stage-focused', isFocused);
+    this.stageBar.classList.toggle('hidden', !isFocused);
+    if (!isFocused) return;
+
+    const slide = stage.getActiveSlide();
+    this.stageBarTitle.textContent = slide?.title || station.label;
+    this.stageBarCount.textContent = `${stage.activeIndex + 1} / ${stage.slides.length}`;
+    this.stageOpenBtn.classList.toggle('hidden', !(slide?.url || slide?.copyText));
+    this.stageOpenBtn.textContent = slide?.copyText ? 'Copy / Open ↗' : 'Open Link ↗';
+    this.promptEl.classList.add('hidden');
   }
 
   showToast(msg) {
@@ -285,214 +310,6 @@ export class HUD {
     this.toastEl.classList.add('visible');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('visible'), 2500);
-  }
-
-  isDrawerOpen() {
-    return !this.drawer.classList.contains('hidden');
-  }
-
-  openStationDrawer(station) {
-    if (!station) return;
-    this.activeDrawerStation = station;
-    this.slideIndex = 0;
-    this._renderDrawerBody();
-    this.drawer.classList.remove('hidden');
-    this.promptEl.classList.add('hidden');
-    this.cb.onDrawerToggle?.(true, station);
-  }
-
-  stepSlide(dir) {
-    if (!this.activeDrawerStation) return;
-    const list = this._getSlideList(this.activeDrawerStation.id);
-    if (!list.length) return;
-    this.slideIndex = (this.slideIndex + dir + list.length) % list.length;
-    this._renderDrawerBody();
-  }
-
-  closeDrawer() {
-    const prev = this.activeDrawerStation;
-    this.drawer.classList.add('hidden');
-    this.activeDrawerStation = null;
-    this.cb.onDrawerToggle?.(false, prev);
-  }
-
-  _getSlideList(stationId) {
-    if (stationId === 'projects') return this.data.projects || [];
-    if (stationId === 'experience') return this.data.experience || [];
-    if (stationId === 'education') return this.data.education || [];
-    return [];
-  }
-
-  _renderDrawerBody() {
-    const st = this.activeDrawerStation;
-    if (!st) return;
-    const { intro, profile, skills } = this.data;
-
-    let inner = `
-      <div class="drawer-eyebrow" style="color:${escapeHtml(st.color)}">STOP 0${st.number} OF 06</div>
-      <h2 class="drawer-title">${escapeHtml(st.label)}</h2>
-    `;
-
-    if (st.id === 'start') {
-      inner += `
-        <p class="drawer-subtitle">${escapeHtml(profile.role)} · ${escapeHtml(profile.location)}</p>
-        <blockquote class="objective-box" style="text-align:left">${escapeHtml(intro.careerObjective)}</blockquote>
-        <div class="stat-grid">
-          ${(profile.stats || [])
-            .map(
-              (s) => `<div class="stat-card"><div class="val">${escapeHtml(s.value)}</div><div class="lbl">${escapeHtml(s.label)}</div></div>`
-            )
-            .join('')}
-        </div>
-        <p class="drawer-copy">${escapeHtml(profile.summary)}</p>
-        <div class="contact-list">
-          <a class="contact-card" href="tel:${escapeHtml(profile.phone)}"><strong>Phone</strong><span>${escapeHtml(profile.phone)}</span></a>
-          <a class="contact-card" href="mailto:${escapeHtml(profile.email)}"><strong>Email</strong><span>${escapeHtml(profile.email)}</span></a>
-          <a class="contact-card" href="${escapeHtml(profile.linkedin)}" target="_blank" rel="noreferrer"><strong>LinkedIn</strong><span>Open Profile ↗</span></a>
-        </div>
-      `;
-    } else if (st.id === 'skills') {
-      // Clean scannable GRID layout (not a slideshow)
-      inner += `
-        <p class="drawer-subtitle">${skills.length} sequential roadside billboards leading into this arena.</p>
-        <div class="skills-arena-grid">
-          ${skills
-            .map(
-              (sk, i) => `
-            <div class="skill-grid-card" style="border-top-color:${escapeHtml(sk.color)}">
-              <div class="skill-grid-head">
-                <span class="skill-seq" style="background:${escapeHtml(sk.color)}">${String(i + 1).padStart(2, '0')}</span>
-                <span class="skill-level">${escapeHtml(sk.level || 'Core')}</span>
-              </div>
-              <strong>${escapeHtml(sk.name)}</strong>
-              <span class="skill-cat">${escapeHtml(sk.category)}</span>
-              <p>${escapeHtml(sk.note)}</p>
-            </div>`
-            )
-            .join('')}
-        </div>
-      `;
-    } else if (st.id === 'projects') {
-      const list = this.data.projects || [];
-      if (!list.length) {
-        inner += `<p class="drawer-copy">No projects added yet.</p>`;
-      } else {
-        const p = list[this.slideIndex % list.length];
-        inner += `
-          <div class="slideshow-bar">
-            <span class="slide-counter">Slide ${this.slideIndex + 1} / ${list.length}</span>
-            <div class="slide-btns">
-              <button class="pill-btn" id="slide-prev" type="button">← Previous</button>
-              <button class="pill-btn" id="slide-next" type="button">Next →</button>
-            </div>
-          </div>
-          <div class="slide-panel" style="border-left-color:${escapeHtml(p.accent || st.color)}">
-            <div class="slide-meta">${escapeHtml(p.category)} · ${escapeHtml(p.period)}</div>
-            <h3 class="slide-heading">${escapeHtml(p.title)}</h3>
-            <p class="drawer-copy">${escapeHtml(p.description)}</p>
-            <div class="tag-row">
-              ${(p.tech || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('')}
-            </div>
-            <ul class="highlight-list">
-              ${(p.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join('')}
-            </ul>
-            <div class="drawer-links">
-              ${p.repoUrl ? `<a class="btn-secondary" href="${escapeHtml(p.repoUrl)}" target="_blank" rel="noreferrer">GitHub Repo ↗</a>` : ''}
-              ${p.demoUrl ? `<a class="btn-secondary" href="${escapeHtml(p.demoUrl)}" target="_blank" rel="noreferrer">Live / Demo ↗</a>` : ''}
-            </div>
-          </div>
-        `;
-      }
-    } else if (st.id === 'experience') {
-      const list = this.data.experience || [];
-      if (!list.length) {
-        inner += `<p class="drawer-copy">No experience entries added yet.</p>`;
-      } else {
-        const item = list[this.slideIndex % list.length];
-        inner += `
-          <div class="slideshow-bar">
-            <span class="slide-counter">Slide ${this.slideIndex + 1} / ${list.length}</span>
-            <div class="slide-btns">
-              <button class="pill-btn" id="slide-prev" type="button">← Previous</button>
-              <button class="pill-btn" id="slide-next" type="button">Next →</button>
-            </div>
-          </div>
-          <div class="slide-panel" style="border-left-color:${escapeHtml(item.accent || st.color)}">
-            <div class="slide-meta">${escapeHtml(item.type)} · ${escapeHtml(item.period)}</div>
-            <h3 class="slide-heading">${escapeHtml(item.title)}</h3>
-            <div class="slide-org">${escapeHtml(item.org)}</div>
-            <p class="drawer-copy">${escapeHtml(item.description)}</p>
-            <ul class="highlight-list">
-              ${(item.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join('')}
-            </ul>
-          </div>
-        `;
-      }
-    } else if (st.id === 'education') {
-      const list = this.data.education || [];
-      if (!list.length) {
-        inner += `<p class="drawer-copy">No education entries added yet.</p>`;
-      } else {
-        const edu = list[this.slideIndex % list.length];
-        inner += `
-          <div class="slideshow-bar">
-            <span class="slide-counter">Slide ${this.slideIndex + 1} / ${list.length}</span>
-            <div class="slide-btns">
-              <button class="pill-btn" id="slide-prev" type="button">← Previous</button>
-              <button class="pill-btn" id="slide-next" type="button">Next →</button>
-            </div>
-          </div>
-          <div class="slide-panel" style="border-left-color:${escapeHtml(edu.accent || st.color)}">
-            <div class="slide-meta">${escapeHtml(edu.period)} · Score: <strong>${escapeHtml(edu.score)}</strong></div>
-            <h3 class="slide-heading">${escapeHtml(edu.degree)}</h3>
-            <div class="slide-org">${escapeHtml(edu.institution)}</div>
-            <ul class="highlight-list">
-              ${(edu.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join('')}
-            </ul>
-          </div>
-        `;
-      }
-    } else if (st.id === 'contact') {
-      inner += `
-        <p class="drawer-subtitle">${escapeHtml(profile.availability)}</p>
-        <div class="contact-list">
-          <div class="contact-card">
-            <strong>Email</strong>
-            <a href="mailto:${escapeHtml(profile.email)}">${escapeHtml(profile.email)}</a>
-            <button class="mini-copy" data-copy="${escapeHtml(profile.email)}" type="button">Copy</button>
-          </div>
-          <div class="contact-card">
-            <strong>Phone</strong>
-            <a href="tel:${escapeHtml(profile.phone)}">${escapeHtml(profile.phone)}</a>
-            <button class="mini-copy" data-copy="${escapeHtml(profile.phone)}" type="button">Copy</button>
-          </div>
-          <div class="contact-card">
-            <strong>Location</strong>
-            <span>${escapeHtml(profile.location)}</span>
-          </div>
-          <div class="contact-card">
-            <strong>LinkedIn</strong>
-            <a href="${escapeHtml(profile.linkedin)}" target="_blank" rel="noreferrer">${escapeHtml(profile.linkedin)}</a>
-          </div>
-          ${profile.github ? `<div class="contact-card"><strong>GitHub</strong><a href="${escapeHtml(profile.github)}" target="_blank" rel="noreferrer">${escapeHtml(profile.github)}</a></div>` : ''}
-        </div>
-      `;
-    }
-
-    this.drawerContent.innerHTML = inner;
-
-    this.drawerContent.querySelector('#slide-prev')?.addEventListener('click', () => this.stepSlide(-1));
-    this.drawerContent.querySelector('#slide-next')?.addEventListener('click', () => this.stepSlide(1));
-    this.drawerContent.querySelectorAll('[data-copy]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.copy);
-          this.showToast(`Copied ${btn.dataset.copy}`);
-        } catch {
-          this.showToast(btn.dataset.copy);
-        }
-      });
-    });
   }
 
   renderMinimap(buggyPos, buggyYaw, discoveredSkills, isNight) {

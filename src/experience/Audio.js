@@ -191,6 +191,22 @@ export class AudioEngine {
     });
   }
 
+  playSlideClick() {
+    if (!this.unlocked || !this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
   playReset() {
     if (!this.unlocked || !this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;

@@ -1,14 +1,5 @@
 import * as THREE from 'three';
-import {
-  createContactBoardMaterial,
-  createEducationBoardMaterial,
-  createExperienceBoardMaterial,
-  createIntroBoardMaterial,
-  createMiniPlaqueMaterial,
-  createProfileBoardMaterial,
-  createProjectBoardMaterial,
-  createSkillsGridBoardMaterial,
-} from './BoardTextures.js';
+import { ShowcaseStage } from './ShowcaseStage.js';
 
 const GLYPHS = {
   A: ['01110', '10001', '11111', '10001', '10001'],
@@ -41,13 +32,11 @@ const GLYPHS = {
 };
 
 /**
- * Continuous 3D circuit world displaying EVERY resume section directly in 3D:
- * - Start Plaza: Objective + Contact hero board, Profile Summary + Stats board, knockable VINAY letters
- * - Skills Road & Arena: 9 sequential roadside skill billboards + full 3x3 Skills Grid wall
- * - Projects Showcase: dedicated illuminated 3D billboard per project (Tile Warehouse, Student Security System)
- * - Experience & Honors: dedicated 3D billboard per milestone (Softpro India, Samsung Camp, Google Cloud Legend)
- * - Education Plaza: dedicated 3D billboard per degree (B.Tech DDU Gorakhpur, Diploma Govt Polytechnic)
- * - Contact Hub: giant 3D contact card + 4 glowing contact link signpost pillars
+ * Continuous 3D circuit world featuring 6 handcrafted Bruno-Simon-style
+ * physical 3D wooden ShowcaseStages (with planked headers, ribbon URL strips,
+ * clickable 3D left/right arrows, A-frame chalkboards, hanging thumbnail racks,
+ * swaying Newton's cradles, flickering candles & open books), plus 9 sequential
+ * roadside skill billboards, interactive hurdles, streetlamps, trees & hills.
  */
 export class TrackWorld {
   constructor(scene, materials, physics, data) {
@@ -57,15 +46,15 @@ export class TrackWorld {
     this.data = data;
 
     this.stations = [];
+    this.stages = new Map();
     this.skillBillboards = [];
     this.emissiveSigns = [];
-    this.clickableMeshes = [];
+    this.raycastTargets = [];
     this.lampMats = [];
     this.lampLights = [];
     this.beacons = [];
     this.clouds = [];
     this.swayTrees = [];
-    this.animatedProps = [];
     this.boostRings = [];
     this.discoveredSkills = new Set();
 
@@ -96,7 +85,7 @@ export class TrackWorld {
     this._buildGround();
     this._buildCircuitRibbon();
     this._buildStations();
-    this._buildResume3DGalleries();
+    this._buildShowcaseStages();
     this._buildSkillBillboards();
     this._buildHurdles();
     this._buildInfieldLetters();
@@ -112,66 +101,6 @@ export class TrackWorld {
     return { pos, tan, out, rotY };
   }
 
-  /** Reusable sunlit/night-lit freestanding 3D billboard monument */
-  _placeInfoBoard({ x, z, lookAt, width, height, frontMat, accent = '#e0633e', stationId, iconType = null }) {
-    const m = this.materials;
-    const board = new THREE.Group();
-    board.position.set(x, 0, z);
-    board.lookAt(lookAt.x, 0, lookAt.z);
-
-    // Ground plinth
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.56, 1.8), m.cream);
-    plinth.position.y = 0.28;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    board.add(plinth);
-
-    // Twin dark-wood support posts
-    const postOffset = width * 0.42;
-    const postH = height + 1.55;
-    [-postOffset, postOffset].forEach((px) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, postH, 0.28), m.woodDark);
-      post.position.set(px, postH / 2 + 0.2, -0.26);
-      post.castShadow = true;
-      board.add(post);
-    });
-
-    // Subtle colored backing frame
-    const frameMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.55, metalness: 0.05 });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.26, height + 0.26, 0.24), frameMat);
-    frame.position.set(0, height / 2 + 1.15, -0.14);
-    frame.castShadow = true;
-    frame.receiveShadow = true;
-    board.add(frame);
-
-    // High-res illuminated display face
-    this.emissiveSigns.push(frontMat);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), frontMat);
-    face.position.set(0, height / 2 + 1.15, 0.0);
-    face.frustumCulled = false;
-    face.userData.stationId = stationId;
-    board.add(face);
-    this.clickableMeshes.push(face);
-
-    // Solid frame collision only along the plinth base
-    this.physics.addStaticBox({
-      halfExtents: { x: width * 0.5 + 0.15, y: 1.8, z: 0.85 },
-      position: { x, y: 1.8, z },
-      rotationY: board.rotation.y,
-    });
-
-    if (iconType) {
-      const icon = this._buildStationIcon(iconType, accent);
-      icon.position.set(0, height + 2.05, -0.12);
-      board.add(icon);
-      this.animatedProps.push({ obj: icon, baseY: height + 2.05, speed: 0.72 });
-    }
-
-    board.frustumCulled = false;
-    this.scene.add(board);
-    return board;
-  }
-
   _buildGround() {
     const m = this.materials;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), m.ground);
@@ -185,7 +114,6 @@ export class TrackWorld {
     skirt.frustumCulled = false;
     this.scene.add(skirt);
 
-    // Central stunt highway connecting South Plaza <-> North straightaway
     const bypassBorder = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 70), m.roadBorder);
     bypassBorder.rotation.x = -Math.PI * 0.5;
     bypassBorder.position.set(0, 0.018, 0);
@@ -276,7 +204,7 @@ export class TrackWorld {
       const ringMat = new THREE.MeshBasicMaterial({
         color: st.color,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -331,233 +259,263 @@ export class TrackWorld {
     }
   }
 
-  /**
-   * Builds full, high-resolution, illuminated 3D billboards for EVERY piece of
-   * resume information across all 6 stops — readable right inside the 3D scene!
-   */
-  _buildResume3DGalleries() {
+  _buildSlidesForStation(st) {
     const { intro, profile, skills, projects, experience, education } = this.data;
 
-    // 1. START PLAZA — Career Objective & Profile Summary boards facing South (+Z) right inside the plaza apron!
-    this._placeInfoBoard({
-      x: 10.6,
-      z: 26.8,
-      lookAt: { x: 10.6, z: 42 },
-      width: 8.0,
-      height: 4.35,
-      frontMat: createIntroBoardMaterial(intro, profile),
-      accent: '#e0633e',
-      stationId: 'start',
-      iconType: 'start',
-    });
-    this._placeInfoBoard({
-      x: -10.6,
-      z: 26.8,
-      lookAt: { x: -10.6, z: 42 },
-      width: 7.4,
-      height: 3.9,
-      frontMat: createProfileBoardMaterial(profile),
-      accent: '#3d7ea6',
-      stationId: 'start',
-    });
-
-    // 2. SKILLS ARENA — Giant 3D Skills Grid Monument Wall on outer East shoulder
-    const skillsSt = this.stations.find((s) => s.id === 'skills');
-    if (skillsSt) {
-      const f = skillsSt.frame;
-      const p = f.pos.clone().addScaledVector(f.out, 11.2);
-      this._placeInfoBoard({
-        x: p.x,
-        z: p.z,
-        lookAt: f.pos,
-        width: 8.8,
-        height: 5.3,
-        frontMat: createSkillsGridBoardMaterial(skills),
-        accent: skillsSt.color,
-        stationId: 'skills',
-        iconType: 'skills',
-      });
-    }
-
-    // 3. PROJECTS SHOWCASE — Dedicated full 3D billboard for EACH project (outer North side, facing South +Z!)
-    const projSt = this.stations.find((s) => s.id === 'projects');
-    if (projSt && projects.length) {
-      const f = projSt.frame;
-      const spacing = 8.4;
-      const center = f.pos.clone().addScaledVector(f.out, 11.4);
-      projects.forEach((proj, i) => {
-        const offset = (i - (projects.length - 1) / 2) * spacing;
-        const bp = center.clone().addScaledVector(f.tan, offset);
-        const look = f.pos.clone().addScaledVector(f.tan, offset);
-        this._placeInfoBoard({
-          x: bp.x,
-          z: bp.z,
-          lookAt: look,
-          width: 7.5,
-          height: 4.55,
-          frontMat: createProjectBoardMaterial(proj, i, projects.length),
-          accent: proj.accent || projSt.color,
-          stationId: 'projects',
-          iconType: i === 0 ? 'projects' : null,
-        });
-      });
-    }
-
-    // 4. EXPERIENCE & HONORS — Dedicated full 3D billboard for EACH milestone (outer North-West side, facing South!)
-    const expSt = this.stations.find((s) => s.id === 'experience');
-    if (expSt && experience.length) {
-      const f = expSt.frame;
-      const spacing = 7.6;
-      const center = f.pos.clone().addScaledVector(f.out, 11.4);
-      experience.forEach((item, i) => {
-        const offset = (i - (experience.length - 1) / 2) * spacing;
-        const bp = center.clone().addScaledVector(f.tan, offset);
-        const look = f.pos.clone().addScaledVector(f.tan, offset);
-        this._placeInfoBoard({
-          x: bp.x,
-          z: bp.z,
-          lookAt: look,
-          width: 6.9,
-          height: 3.8,
-          frontMat: createExperienceBoardMaterial(item, i, experience.length),
-          accent: item.accent || expSt.color,
-          stationId: 'experience',
-          iconType: i === Math.floor(experience.length / 2) ? 'experience' : null,
-        });
-      });
-    }
-
-    // 5. EDUCATION PLAZA — Dedicated full 3D billboard for EACH degree (outer West side, facing East!)
-    const eduSt = this.stations.find((s) => s.id === 'education');
-    if (eduSt && education.length) {
-      const f = eduSt.frame;
-      const spacing = 8.0;
-      const center = f.pos.clone().addScaledVector(f.out, 11.4);
-      education.forEach((edu, i) => {
-        const offset = (i - (education.length - 1) / 2) * spacing;
-        const bp = center.clone().addScaledVector(f.tan, offset);
-        const look = f.pos.clone().addScaledVector(f.tan, offset);
-        this._placeInfoBoard({
-          x: bp.x,
-          z: bp.z,
-          lookAt: look,
-          width: 7.2,
-          height: 3.8,
-          frontMat: createEducationBoardMaterial(edu, i, education.length),
-          accent: edu.accent || eduSt.color,
-          stationId: 'education',
-          iconType: i === 0 ? 'education' : null,
-        });
-      });
-    }
-
-    // 6. CONTACT HUB — Full 3D Contact Board facing South (+Z) inside SW apron + 4 glowing contact link pillars!
-    const contactSt = this.stations.find((s) => s.id === 'contact');
-    if (contactSt) {
-      this._placeInfoBoard({
-        x: -26.5,
-        z: 21.5,
-        lookAt: { x: -26.5, z: 38 },
-        width: 7.8,
-        height: 4.4,
-        frontMat: createContactBoardMaterial(profile),
-        accent: contactSt.color,
-        stationId: 'contact',
-        iconType: 'contact',
-      });
-
-      // 4 freestanding glowing 3D contact link pillars flanking the board
-      const pillars = [
-        { label: 'Phone', value: profile.phone, color: '#4d8b55', x: -34.2, z: 24.5 },
-        { label: 'Email', value: profile.email, color: '#d96b43', x: -34.2, z: 21.0 },
-        { label: 'LinkedIn', value: 'Connect Profile', color: '#2867b2', x: -18.8, z: 24.5 },
-        { label: 'GitHub', value: 'vinaysingh65592', color: '#394354', x: -18.8, z: 21.0 },
+    if (st.id === 'start') {
+      return [
+        {
+          title: intro.headline || profile.name,
+          shortLabel: 'OBJECTIVE',
+          ribbon: `${profile.phone} • ${profile.email}`,
+          ribbonColor: '#7c3aed',
+          headerColor: '#c85848',
+          badge: '01 · Career Objective',
+          body: intro.careerObjective,
+          footer: `LINKEDIN: ${profile.linkedin}`,
+          url: profile.linkedin,
+          accent: '#e0633e',
+          art: 'cosmic',
+        },
+        {
+          title: 'PROFILE SUMMARY',
+          shortLabel: 'PROFILE',
+          ribbon: `${profile.role} • ${profile.location}`,
+          ribbonColor: '#2563eb',
+          headerColor: '#b84f4f',
+          badge: profile.availability,
+          body: profile.summary,
+          footer: `GITHUB: ${profile.github}`,
+          url: profile.github,
+          accent: '#3b82f6',
+          art: 'security',
+        },
+        {
+          title: 'AT A GLANCE',
+          shortLabel: 'KEY STATS',
+          ribbon: 'ACADEMICS • CLOUD TIER • SKILLS',
+          ribbonColor: '#7c3aed',
+          headerColor: '#c85848',
+          kind: 'stats',
+          stats: profile.stats || [],
+          accent: '#f59e0b',
+          art: 'cloud',
+        },
+        {
+          title: 'QUICK CONTACT',
+          shortLabel: 'CONTACT',
+          ribbon: 'EMAIL • PHONE • LINKEDIN • GITHUB',
+          ribbonColor: '#db2777',
+          headerColor: '#b8465a',
+          kind: 'contactList',
+          rows: [
+            ['EMAIL', profile.email, '#d96b43'],
+            ['PHONE', profile.phone, '#4d8b55'],
+            ['LOCATION', profile.location, '#3b82b8'],
+            ['LINKEDIN', profile.linkedin, '#2867b2'],
+            ['GITHUB', profile.github, '#394354'],
+          ].filter((r) => r[1]),
+          url: `mailto:${profile.email}`,
+          copyText: profile.email,
+          accent: '#ec4899',
+          art: 'contact',
+        },
       ];
-      for (const pl of pillars) {
-        const g = new THREE.Group();
-        g.position.set(pl.x, 0, pl.z);
-        g.lookAt(pl.x, 0, pl.z + 12);
-
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.5, 8), this.materials.woodDark);
-        post.position.y = 1.25;
-        post.castShadow = true;
-        g.add(post);
-
-        const plaqueMat = createMiniPlaqueMaterial(pl.label, pl.value, pl.color);
-        this.emissiveSigns.push(plaqueMat);
-        const plaque = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.98, 0.16), [
-          this.materials.cream, this.materials.cream, this.materials.cream,
-          this.materials.cream, plaqueMat, this.materials.cream,
-        ]);
-        plaque.position.y = 2.05;
-        plaque.castShadow = true;
-        plaque.userData.stationId = 'contact';
-        g.add(plaque);
-        this.clickableMeshes.push(plaque);
-
-        const orbMat = new THREE.MeshStandardMaterial({
-          color: pl.color,
-          emissive: pl.color,
-          emissiveIntensity: 0.7,
-          roughness: 0.2,
-        });
-        this.lampMats.push(orbMat);
-        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), orbMat);
-        orb.position.y = 2.8;
-        g.add(orb);
-
-        this.scene.add(g);
-      }
     }
+
+    if (st.id === 'skills') {
+      const chunks = [];
+      chunks.push({
+        title: 'SKILLS ARENA',
+        shortLabel: 'ALL 9 GRID',
+        ribbon: `${skills.length} SEQUENTIAL ROAD BILLBOARDS (01–0${skills.length})`,
+        ribbonColor: '#059669',
+        headerColor: '#3a7a47',
+        kind: 'skillsGrid',
+        skills,
+        accent: '#10b981',
+        art: 'skills',
+      });
+      const groups = [
+        { title: 'LANGUAGES & CORE', label: 'CORE', slice: skills.slice(0, 3), color: '#e0633e' },
+        { title: 'WEB & STYLING', label: 'FRONTEND', slice: skills.slice(3, 6), color: '#3b82b8' },
+        { title: 'DATA & CLOUD', label: 'BACKEND', slice: skills.slice(6, 9), color: '#7c3aed' },
+      ];
+      groups.forEach((g) => {
+        if (!g.slice.length) return;
+        chunks.push({
+          title: g.title,
+          shortLabel: g.label,
+          ribbon: g.slice.map((s) => s.name).join(' • '),
+          ribbonColor: g.color,
+          headerColor: '#3a7a47',
+          badge: 'Skills Spotlight',
+          body: 'Sequential roadside signs along the East straightaway highlight each technology as you drive in.',
+          tags: g.slice.map((s) => s.name),
+          highlights: g.slice.map((s) => `${s.name} (${s.level || 'Core'}): ${s.note || s.category}`),
+          accent: g.color,
+          art: 'skills',
+        });
+      });
+      return chunks;
+    }
+
+    if (st.id === 'projects') {
+      return projects.map((p, i) => ({
+        title: p.title,
+        shortLabel: p.title.split(' ').slice(0, 2).join(' '),
+        ribbon: (p.repoUrl || p.demoUrl || p.category).replace(/^https?:\/\//, ''),
+        ribbonColor: '#7c3aed',
+        headerColor: p.accent || '#c85848',
+        badge: `${p.category} • ${p.period}`,
+        body: p.description,
+        tags: p.tech || [],
+        highlights: p.highlights || [],
+        footer: `PRESS ENTER OR CLICK TO OPEN ${p.repoUrl || p.demoUrl || ''}`,
+        url: p.repoUrl || p.demoUrl,
+        accent: p.accent || '#3b82f6',
+        art: i === 0 ? 'warehouse' : 'security',
+      }));
+    }
+
+    if (st.id === 'experience') {
+      return experience.map((item, i) => ({
+        title: item.title,
+        shortLabel: (item.org || item.title).split(' ').slice(0, 2).join(' '),
+        ribbon: `${item.org} • ${item.period}`,
+        ribbonColor: '#7c3aed',
+        headerColor: '#c8643a',
+        badge: `${item.type} • ${item.period}`,
+        body: item.description,
+        highlights: item.highlights || [],
+        footer: `MILESTONE ${i + 1} OF ${experience.length}`,
+        accent: item.accent || '#f59e0b',
+        art: i === 2 ? 'cloud' : 'cosmic',
+      }));
+    }
+
+    if (st.id === 'education') {
+      return education.map((edu, i) => ({
+        title: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
+        shortLabel: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
+        ribbon: `${edu.score} • ${edu.period}`,
+        ribbonColor: '#6d28d9',
+        headerColor: '#4e58a8',
+        badge: `${edu.degree}`,
+        body: edu.institution,
+        tags: [edu.score, edu.period].filter(Boolean),
+        highlights: edu.highlights || [],
+        footer: `ACADEMIC RECORD ${i + 1} OF ${education.length}`,
+        accent: edu.accent || '#6366f1',
+        art: 'edu',
+      }));
+    }
+
+    // Contact Hub
+    return [
+      {
+        title: 'CONTACT HUB',
+        shortLabel: 'ALL LINKS',
+        ribbon: `${profile.phone} • ${profile.email}`,
+        ribbonColor: '#db2777',
+        headerColor: '#b8465a',
+        kind: 'contactList',
+        rows: [
+          ['EMAIL', profile.email, '#d96b43'],
+          ['PHONE', profile.phone, '#4d8b55'],
+          ['LOCATION', profile.location, '#3b82b8'],
+          ['LINKEDIN', profile.linkedin, '#2867b2'],
+          ['GITHUB', profile.github, '#394354'],
+        ].filter((r) => r[1]),
+        url: `mailto:${profile.email}`,
+        copyText: profile.email,
+        accent: '#ec4899',
+        art: 'contact',
+      },
+      {
+        title: 'EMAIL ME',
+        shortLabel: 'EMAIL',
+        ribbon: profile.email,
+        ribbonColor: '#d96b43',
+        headerColor: '#c85848',
+        badge: 'Direct Email',
+        body: `Reach out directly at ${profile.email} for software engineering, full-stack roles, or collaborations.`,
+        footer: 'PRESS ENTER TO OPEN MAIL OR COPY',
+        url: `mailto:${profile.email}`,
+        copyText: profile.email,
+        accent: '#e0633e',
+        art: 'contact',
+      },
+      {
+        title: 'CALL / WHATSAPP',
+        shortLabel: 'PHONE',
+        ribbon: profile.phone,
+        ribbonColor: '#059669',
+        headerColor: '#3a7a47',
+        badge: 'Direct Phone',
+        body: `Available at ${profile.phone} (${profile.location}).`,
+        footer: 'PRESS ENTER TO DIAL OR COPY',
+        url: `tel:${profile.phone}`,
+        copyText: profile.phone,
+        accent: '#10b981',
+        art: 'security',
+      },
+      {
+        title: 'LINKEDIN & GITHUB',
+        shortLabel: 'SOCIALS',
+        ribbon: 'GITHUB.COM/VINAYSINGH65592',
+        ribbonColor: '#2563eb',
+        headerColor: '#3a5795',
+        badge: 'Online Profiles',
+        body: `Connect on LinkedIn or browse source code across projects on GitHub.`,
+        highlights: [`LinkedIn: ${profile.linkedin}`, `GitHub: ${profile.github}`],
+        footer: 'PRESS ENTER TO OPEN LINKEDIN',
+        url: profile.linkedin,
+        accent: '#3b82f6',
+        art: 'cloud',
+      },
+    ];
   }
 
-  _buildStationIcon(id, color) {
-    const group = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.16 });
-    const cream = this.materials.cream;
+  _buildShowcaseStages() {
+    for (const st of this.stations) {
+      const f = st.frame;
+      let pos;
+      let lookAt;
 
-    if (id === 'start') {
-      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 4), mat);
-      flag.castShadow = true;
-      group.add(flag);
-    } else if (id === 'skills') {
-      const geo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
-      [[-0.32, -0.18, 0], [0.32, -0.18, 0], [0, 0.32, 0]].forEach(([x, y, z]) => {
-        const b = new THREE.Mesh(geo, mat);
-        b.position.set(x, y, z);
-        b.castShadow = true;
-        group.add(b);
+      if (st.id === 'start') {
+        // Inner plaza apron facing South (+Z) so camera sees the full wooden stage immediately
+        pos = new THREE.Vector3(11.8, 0, 24.5);
+        lookAt = new THREE.Vector3(11.8, 0, 42);
+      } else if (st.id === 'contact') {
+        // Inner SW apron facing South (+Z) directly toward the elevated camera
+        pos = new THREE.Vector3(-25.5, 0, 20.5);
+        lookAt = new THREE.Vector3(-25.5, 0, 38);
+      } else {
+        // Outer shoulder facing cleanly back into the road & approaching car
+        pos = f.pos.clone().addScaledVector(f.out, 11.4);
+        lookAt = f.pos.clone();
+      }
+
+      const stage = new ShowcaseStage({
+        scene: this.scene,
+        materials: this.materials,
+        station: st,
+        slides: this._buildSlidesForStation(st),
+        position: pos,
+        lookAt,
       });
-    } else if (id === 'projects') {
-      const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.42, 0.13, 36, 8), mat);
-      knot.castShadow = true;
-      group.add(knot);
-    } else if (id === 'experience') {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.28, 0.65, 12), mat);
-      cup.position.y = 0.2;
-      cup.castShadow = true;
-      group.add(cup);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.24, 0.6), cream);
-      base.position.y = -0.3;
-      group.add(base);
-    } else if (id === 'education') {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.13, 1.05), mat);
-      cap.position.y = 0.18;
-      cap.rotation.y = Math.PI * 0.25;
-      cap.castShadow = true;
-      group.add(cap);
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 0.36, 8), cream);
-      head.position.y = -0.05;
-      group.add(head);
-    } else {
-      const env = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.66, 0.22), cream);
-      env.castShadow = true;
-      group.add(env);
-      const seal = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
-      seal.position.z = 0.15;
-      group.add(seal);
+
+      this.stages.set(st.id, stage);
+      this.raycastTargets.push(...stage.raycastTargets);
+
+      // Solid static collision along stage plinth so the buggy never clips through the workbench
+      this.physics.addStaticBox({
+        halfExtents: { x: 4.5, y: 1.6, z: 1.6 },
+        position: { x: pos.x, y: 1.6, z: pos.z },
+        rotationY: stage.root.rotation.y,
+      });
     }
-    return group;
   }
 
   _buildSkillBillboards() {
@@ -595,9 +553,9 @@ export class TrackWorld {
       ]);
       panel.position.y = 2.65;
       panel.castShadow = true;
-      panel.userData.stationId = 'skills';
+      panel.userData = { action: 'openStation', stationId: 'skills' };
       board.add(panel);
-      this.clickableMeshes.push(panel);
+      this.raycastTargets.push(panel);
 
       const bulbMat = new THREE.MeshStandardMaterial({
         color: skill.color || '#e0633e',
@@ -803,7 +761,7 @@ export class TrackWorld {
         }
         const cx = cursorX + w / 2;
         const cy = h / 2 + 0.02;
-        const cz = 15.5;
+        const cz = 14.2;
         group.position.set(cx, cy, cz);
         this.scene.add(group);
         this.physics.addDynamicBox(group, {
@@ -819,10 +777,10 @@ export class TrackWorld {
 
   _buildStreetlamps() {
     const m = this.materials;
-    const count = 14;
+    const count = 12;
     for (let i = 0; i < count; i++) {
-      const f = this.getStationFrame(i / count + 0.018);
-      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.6);
+      const f = this.getStationFrame(i / count + 0.022);
+      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.8);
       const lamp = new THREE.Group();
       lamp.position.set(pos.x, 0, pos.z);
       lamp.rotation.y = f.rotY;
@@ -856,8 +814,6 @@ export class TrackWorld {
 
   _buildDecor() {
     const m = this.materials;
-
-    // Rolling perimeter hills pushed comfortably behind the outer 3D galleries
     const hillGeo = new THREE.SphereGeometry(1, 20, 14);
     const hills = [
       [-76, -68, 30, 17, 22, m.hillGreen], [-18, -78, 38, 22, 22, m.hillClay],
@@ -899,7 +855,6 @@ export class TrackWorld {
       return g;
     };
 
-    // Scenic trees placed clear of every 3D billboard & road corridor
     const treeCoords = [
       [-14, 0, 'pine', 1.15], [-20, -14, 'round', 1.08], [16, -14, 'pine', 1.12],
       [25, -2, 'round', 1.08], [30, 12, 'autumn', 1.0], [-30, 4, 'round', 1.0],
@@ -934,12 +889,11 @@ export class TrackWorld {
   }
 
   update(dt, elapsed, buggyPos, nightFactor, onEvent) {
-    for (const a of this.animatedProps) {
-      a.obj.rotation.y += dt * a.speed;
-      a.obj.position.y = a.baseY + Math.sin(elapsed * 2 + a.baseY) * 0.18;
+    // Update every physical 3D wooden showcase stage (candle flicker, Newton's cradle, arrow bounce!)
+    for (const stage of this.stages.values()) {
+      stage.update(dt, elapsed, nightFactor);
     }
 
-    // Crisp illuminated boards in Night Mode without blowing out dark text
     const signGlow = 0.08 + nightFactor * 0.64;
     for (const mat of this.emissiveSigns) mat.emissiveIntensity = signGlow;
 

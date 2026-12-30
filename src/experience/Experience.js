@@ -58,6 +58,7 @@ export class Experience {
       this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
     }
 
+    this.activeStageId = null;
     this.started = false;
     this.hornPulse = 0;
     this.dustTimer = 0;
@@ -89,14 +90,13 @@ export class Experience {
           this.camera.introDone = true;
           this.audio.unlock();
           this.physics.teleport(st.spawnX, st.spawnZ, st.spawnRotY);
-          this.audio.playArrivalChime();
-          this.dismissedStationId = st.id;
-          this.hud.openStationDrawer(st);
+          this._focusStage(st.id);
         },
         onTeleport: (x, z) => {
           this.started = true;
           this.camera.introDone = true;
           this.audio.unlock();
+          this._exitStage();
           this.physics.teleport(x, z, 0);
           this.audio.playReset();
         },
@@ -107,6 +107,7 @@ export class Experience {
           this.hud.showToast(next === 'night' ? 'Night Mode — Headlights ON' : 'Day Mode');
         },
         onCycleCamera: () => {
+          this._exitStage();
           const mode = this.camera.cycleMode();
           this.hud.setCameraLabel(mode);
           this.hud.showToast(`Camera: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
@@ -118,6 +119,7 @@ export class Experience {
         },
         onReset: (toStart = false) => {
           this.audio.unlock();
+          this._exitStage();
           if (toStart && startSt) {
             this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
             this.hud.showToast('Back at Start Plaza');
@@ -127,27 +129,16 @@ export class Experience {
           this.audio.playReset();
         },
         onInteract: () => {
-          if (this.activeStation) {
-            this.audio.unlock();
-            this.audio.playArrivalChime();
-            this.hud.openStationDrawer(this.activeStation);
-          }
+          if (this.activeStation) this._focusStage(this.activeStation.id);
         },
+        onStagePrev: () => this._stepStage(-1),
+        onStageNext: () => this._stepStage(1),
+        onStageOpenLink: () => this._openActiveSlideLink(),
+        onStageExit: () => this._exitStage(),
         onHorn: () => {
           this.audio.unlock();
           this.audio.playHorn();
           this.hornPulse = 1;
-        },
-        onDrawerToggle: (isOpen, station) => {
-          this.input.setBlocked(isOpen);
-          if (!isOpen && station) {
-            this.dismissedStationId = station.id;
-            this.camera.setFocus(null, null);
-          } else if (isOpen && station) {
-            const target = new THREE.Vector3(station.x, 1.4, station.z);
-            const camPos = target.clone().add(new THREE.Vector3(10, 8, 13));
-            this.camera.setFocus(camPos, target);
-          }
         },
         onTouchStick: (active, x, y) => {
           if (!this.started) {
@@ -169,7 +160,7 @@ export class Experience {
 
     this.hud.setCameraLabel(this.camera.mode);
     this._bindShortcuts();
-    this._bindBoardClicks();
+    this._bindStageInteractions();
 
     this.sizes.onResize(() => {
       this.camera.resize();
@@ -193,34 +184,117 @@ export class Experience {
     this._loop();
   }
 
-  _bindBoardClicks() {
+  _focusStage(stationId) {
+    const stage = this.world.stages.get(stationId);
+    const st = this.world.stations.find((s) => s.id === stationId);
+    if (!stage || !st) return;
+
+    this.activeStageId = stationId;
+    this.input.setBlocked(true);
+    const pose = stage.getCameraFocusPose();
+    this.camera.setFocus(pose.position, pose.target);
+    this.audio.playArrivalChime();
+    this.hud.setStageBar(st, stage);
+  }
+
+  _exitStage() {
+    if (!this.activeStageId) return;
+    this.dismissedStationId = this.activeStageId;
+    this.activeStageId = null;
+    this.input.setBlocked(false);
+    this.camera.setFocus(null, null);
+    this.hud.setStageBar(null, null);
+  }
+
+  _stepStage(dir) {
+    if (!this.activeStageId) return;
+    const stage = this.world.stages.get(this.activeStageId);
+    const st = this.world.stations.find((s) => s.id === this.activeStageId);
+    if (!stage || !st) return;
+    if (stage.stepSlide(dir)) {
+      this.audio.playSlideClick();
+      this.hud.setStageBar(st, stage);
+    }
+  }
+
+  async _openActiveSlideLink() {
+    if (!this.activeStageId) return;
+    const stage = this.world.stages.get(this.activeStageId);
+    const slide = stage?.getActiveSlide();
+    if (!slide) return;
+    if (slide.copyText) {
+      try {
+        await navigator.clipboard.writeText(slide.copyText);
+        this.hud.showToast(`Copied ${slide.copyText}`);
+      } catch {
+        this.hud.showToast(slide.copyText);
+      }
+    }
+    if (slide.url) {
+      window.open(slide.url, slide.url.startsWith('mailto:') || slide.url.startsWith('tel:') ? '_self' : '_blank', 'noreferrer');
+    }
+  }
+
+  _bindStageInteractions() {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     let downX = 0;
     let downY = 0;
+    let wheelCooldown = 0;
 
     this._onPointerDown = (e) => { downX = e.clientX; downY = e.clientY; };
+
+    this._onPointerMove = (e) => {
+      if (!this.started) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera.instance);
+      const hits = this.raycaster.intersectObjects(this.world.raycastTargets, false);
+      this.canvas.style.cursor = hits.length > 0 ? 'pointer' : 'default';
+    };
+
     this._onPointerUp = (e) => {
-      if (!this.started || this.hud.isDrawerOpen()) return;
+      if (!this.started) return;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera.instance);
-      const hits = this.raycaster.intersectObjects(this.world.clickableMeshes, false);
-      const stationId = hits[0]?.object?.userData?.stationId;
-      if (stationId) {
-        const st = this.world.stations.find((s) => s.id === stationId);
-        if (st) {
-          this.audio.unlock();
-          this.audio.playArrivalChime();
-          this.hud.openStationDrawer(st);
-        }
+      const hits = this.raycaster.intersectObjects(this.world.raycastTargets, false);
+      const hit = hits[0]?.object?.userData;
+      if (!hit) return;
+
+      this.audio.unlock();
+      if (this.activeStageId && hit.stationId === this.activeStageId) {
+        const stage = this.world.stages.get(this.activeStageId);
+        const st = this.world.stations.find((s) => s.id === this.activeStageId);
+        if (hit.action === 'prev') this._stepStage(-1);
+        else if (hit.action === 'next') this._stepStage(1);
+        else if (hit.action === 'slide' && stage && st) {
+          stage.applySlide(hit.index, true);
+          this.audio.playSlideClick();
+          this.hud.setStageBar(st, stage);
+        } else if (hit.action === 'exit') this._exitStage();
+        else if (hit.action === 'screen') this._openActiveSlideLink();
+      } else if (hit.stationId) {
+        this._focusStage(hit.stationId);
       }
     };
 
+    this._onWheel = (e) => {
+      if (!this.activeStageId) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now < wheelCooldown) return;
+      wheelCooldown = now + 220;
+      this._stepStage(e.deltaY > 0 ? 1 : -1);
+    };
+
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
     this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
   _bindShortcuts() {
@@ -241,19 +315,21 @@ export class Experience {
         this.audio.unlock();
         return;
       }
-      if (this.activeStation) {
+      if (this.activeStageId) {
+        this._openActiveSlideLink();
+      } else if (this.activeStation) {
         this.audio.unlock();
-        this.audio.playArrivalChime();
-        this.hud.openStationDrawer(this.activeStation);
+        this._focusStage(this.activeStation.id);
       }
     });
 
     this.input.onAction('escape', () => {
-      if (this.hud.isDrawerOpen()) this.hud.closeDrawer();
+      if (this.activeStageId) this._exitStage();
     });
 
     this.input.onAction('reset', (shift) => {
       this.audio.unlock();
+      this._exitStage();
       const startSt = this.world.stations.find((s) => s.id === 'start');
       if (shift && startSt) {
         this.physics.teleport(startSt.spawnX, startSt.spawnZ, startSt.spawnRotY);
@@ -265,6 +341,7 @@ export class Experience {
     });
 
     this.input.onAction('camera', () => {
+      this._exitStage();
       const mode = this.camera.cycleMode();
       this.hud.setCameraLabel(mode);
       this.hud.showToast(`Camera: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
@@ -288,8 +365,8 @@ export class Experience {
       this.hud.showToast(next === 'night' ? 'Night Mode — Headlights ON' : 'Day Mode');
     });
 
-    this.input.onAction('slideNext', () => this.hud.stepSlide(1));
-    this.input.onAction('slidePrev', () => this.hud.stepSlide(-1));
+    this.input.onAction('slideNext', () => this._stepStage(1));
+    this.input.onAction('slidePrev', () => this._stepStage(-1));
   }
 
   _update(dt, elapsed) {
@@ -361,11 +438,11 @@ export class Experience {
       if (!nearestStation) this.dismissedStationId = null;
     }
 
-    // Smooth auto-open drawer when stopping inside a glowing parking ring
+    // Smoothly zoom right onto the station's physical 3D wooden stage when stopping inside its ring
     if (
       this.started &&
       nearestStation &&
-      !this.hud.isDrawerOpen() &&
+      !this.activeStageId &&
       this.data.trackSettings.autoOpenDrawer &&
       nearestStation.id !== this.dismissedStationId &&
       speed < 2.4
@@ -373,15 +450,14 @@ export class Experience {
       this.stopHoldTimer += dt;
       if (this.stopHoldTimer > 0.45) {
         this.stopHoldTimer = 0;
-        this.audio.playArrivalChime();
-        this.hud.openStationDrawer(nearestStation);
+        this._focusStage(nearestStation.id);
       }
     } else {
       this.stopHoldTimer = 0;
     }
 
     this.activeStation = nearestStation;
-    this.hud.updatePrompt(nearestStation);
+    this.hud.updatePrompt(this.activeStageId ? null : nearestStation);
     this.hud.updateTelemetry(speed, this.physics.nitro, this.world.discoveredSkills.size);
     this.hud.renderMinimap(buggyPos, yaw, this.world.discoveredSkills, this.lighting.isNight());
 
@@ -397,7 +473,9 @@ export class Experience {
     if (this._raf) cancelAnimationFrame(this._raf);
     window.removeEventListener('storage', this._onStorage);
     if (this._onPointerDown) this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    if (this._onPointerMove) this.canvas.removeEventListener('pointermove', this._onPointerMove);
     if (this._onPointerUp) this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    if (this._onWheel) this.canvas.removeEventListener('wheel', this._onWheel);
     this.sizes.dispose();
     this.input.dispose();
     this.audio.dispose();
