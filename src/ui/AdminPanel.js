@@ -14,7 +14,7 @@ import {
 const TABS = [
   { id: 'intro', label: '1. Objective & Intro' },
   { id: 'profile', label: '2. Profile & Contact' },
-  { id: 'skills', label: '3. Skill Billboards' },
+  { id: 'skills', label: '3. Skills Grid' },
   { id: 'projects', label: '4. Project Slides' },
   { id: 'experience', label: '5. Experience & Honors' },
   { id: 'education', label: '6. Education Slides' },
@@ -244,8 +244,8 @@ export class AdminPanel {
     main.innerHTML = `
       <div class="admin-section-head">
         <div>
-          <h2>Skill Billboards (${list.length} Sequential Signs)</h2>
-          <p class="admin-desc">Reorder, add, or edit the sequential roadside billboards leading into the Skills Arena and the arena grid drawer.</p>
+          <h2>Skills (${list.length} Technologies)</h2>
+          <p class="admin-desc">Reorder, add, or edit skills shown inside the Skills Arena 3D showcase stage grid and category spotlight slides.</p>
         </div>
         <button type="button" class="admin-btn primary" id="add-skill">+ Add Skill</button>
       </div>
@@ -275,7 +275,7 @@ export class AdminPanel {
           )
           .join('')}
       </div>
-      <button type="button" class="admin-btn primary" id="save-skills" style="margin-top:14px">Save All Skill Billboards</button>
+      <button type="button" class="admin-btn primary" id="save-skills" style="margin-top:14px">Save All Skills</button>
     `;
 
     const syncFromDom = () => {
@@ -316,7 +316,7 @@ export class AdminPanel {
 
     main.querySelector('#save-skills').addEventListener('click', () => {
       syncFromDom();
-      this._persist('Skill Billboards saved!');
+      this._persist('Skills saved!');
     });
   }
 

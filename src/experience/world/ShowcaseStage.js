@@ -152,7 +152,7 @@ export class ShowcaseStage {
       new THREE.BoxGeometry(1.18, 0.92, 0.28),
       [arrowMat, arrowMat, arrowMat, arrowMat, leftMat, arrowMat]
     );
-    this.leftArrow.position.set(-4.35, 3.85, 0.24);
+    this.leftArrow.position.set(-4.52, 3.35, 0.24);
     this.leftArrow.castShadow = true;
     this.leftArrow.userData = { action: 'prev', stationId: this.station.id };
     this.root.add(this.leftArrow);
@@ -162,7 +162,7 @@ export class ShowcaseStage {
       new THREE.BoxGeometry(1.18, 0.92, 0.28),
       [arrowMat, arrowMat, arrowMat, arrowMat, rightMat, arrowMat]
     );
-    this.rightArrow.position.set(4.35, 3.85, 0.24);
+    this.rightArrow.position.set(4.52, 3.35, 0.24);
     this.rightArrow.castShadow = true;
     this.rightArrow.userData = { action: 'next', stationId: this.station.id };
     this.root.add(this.rightArrow);
@@ -462,10 +462,10 @@ export class ShowcaseStage {
     return true;
   }
 
-  /** Returns ideal world-space camera pose framing the entire wooden showcase stage */
+  /** Returns ideal world-space camera pose framing header, chalkboard, rack & workbench cleanly */
   getCameraFocusPose() {
-    const target = new THREE.Vector3(0.15, 2.85, 0.2);
-    const camPos = new THREE.Vector3(0.15, 3.05, 11.4);
+    const target = new THREE.Vector3(0.0, 2.75, 0.2);
+    const camPos = new THREE.Vector3(0.0, 3.45, 16.4);
     this.root.updateMatrixWorld(true);
     return {
       position: camPos.applyMatrix4(this.root.matrixWorld),

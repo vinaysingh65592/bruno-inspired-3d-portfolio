@@ -86,7 +86,6 @@ export class TrackWorld {
     this._buildCircuitRibbon();
     this._buildStations();
     this._buildShowcaseStages();
-    this._buildSkillBillboards();
     this._buildHurdles();
     this._buildInfieldLetters();
     this._buildStreetlamps();
@@ -328,7 +327,7 @@ export class TrackWorld {
       chunks.push({
         title: 'SKILLS ARENA',
         shortLabel: 'ALL 9 GRID',
-        ribbon: `${skills.length} SEQUENTIAL ROAD BILLBOARDS (01–0${skills.length})`,
+        ribbon: `${skills.length} CORE TECHNOLOGIES & TOOLS`,
         ribbonColor: '#059669',
         headerColor: '#3a7a47',
         kind: 'skillsGrid',
@@ -350,7 +349,7 @@ export class TrackWorld {
           ribbonColor: g.color,
           headerColor: '#3a7a47',
           badge: 'Skills Spotlight',
-          body: 'Sequential roadside signs along the East straightaway highlight each technology as you drive in.',
+          body: 'Core technologies displayed inside the Skills Arena showcase stage.',
           tags: g.slice.map((s) => s.name),
           highlights: g.slice.map((s) => `${s.name} (${s.level || 'Core'}): ${s.note || s.category}`),
           accent: g.color,
@@ -484,9 +483,9 @@ export class TrackWorld {
       let lookAt;
 
       if (st.id === 'start') {
-        // Inner plaza apron facing South (+Z) so camera sees the full wooden stage immediately
-        pos = new THREE.Vector3(11.8, 0, 24.5);
-        lookAt = new THREE.Vector3(11.8, 0, 42);
+        // Inner plaza apron facing South (+Z), well clear of the East skill road billboards
+        pos = new THREE.Vector3(10.5, 0, 23.0);
+        lookAt = new THREE.Vector3(10.5, 0, 42);
       } else if (st.id === 'contact') {
         // Inner SW apron facing South (+Z) directly toward the elevated camera
         pos = new THREE.Vector3(-25.5, 0, 20.5);
@@ -515,66 +514,6 @@ export class TrackWorld {
         position: { x: pos.x, y: 1.6, z: pos.z },
         rotationY: stage.root.rotation.y,
       });
-    }
-  }
-
-  _buildSkillBillboards() {
-    const m = this.materials;
-    const skills = this.data.skills || [];
-    if (!skills.length) return;
-
-    const startT = 0.042;
-    const endT = 0.205;
-    const count = skills.length;
-
-    for (let i = 0; i < count; i++) {
-      const skill = skills[i];
-      const t = count === 1 ? (startT + endT) * 0.5 : startT + (i / (count - 1)) * (endT - startT);
-      const f = this.getStationFrame(t);
-      const side = i % 2 === 0 ? 1 : -1;
-      const dist = this.roadWidth * 0.5 + 2.45;
-      const pos = f.pos.clone().addScaledVector(f.out, side * dist);
-
-      const board = new THREE.Group();
-      board.position.set(pos.x, 0, pos.z);
-      const lookTarget = f.pos.clone().addScaledVector(f.tan, -5.5);
-      board.lookAt(lookTarget.x, 0, lookTarget.z);
-
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.35, 0.24), m.woodDark);
-      post.position.y = 1.175;
-      post.castShadow = true;
-      board.add(post);
-
-      const mat = m.createSkillBillboardMaterial(skill, i + 1);
-      this.emissiveSigns.push(mat);
-
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.9, 0.18), [
-        m.cream, m.cream, m.cream, m.cream, mat, m.cream,
-      ]);
-      panel.position.y = 2.65;
-      panel.castShadow = true;
-      panel.userData = { action: 'openStation', stationId: 'skills' };
-      board.add(panel);
-      this.raycastTargets.push(panel);
-
-      const bulbMat = new THREE.MeshStandardMaterial({
-        color: skill.color || '#e0633e',
-        emissive: skill.color || '#e0633e',
-        emissiveIntensity: 0.4,
-        roughness: 0.3,
-      });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bulbMat);
-      bulb.position.y = 3.85;
-      board.add(bulb);
-
-      this.scene.add(board);
-
-      this.physics.addStaticBox({
-        halfExtents: { x: 0.26, y: 1.2, z: 0.26 },
-        position: { x: pos.x, y: 1.2, z: pos.z },
-      });
-
-      this.skillBillboards.push({ index: i, skill, x: f.pos.x, z: f.pos.z, bulbMat });
     }
   }
 
@@ -777,10 +716,13 @@ export class TrackWorld {
 
   _buildStreetlamps() {
     const m = this.materials;
+    // Skip any streetlamp that sits too close to a stage sightline (especially Start/Contact!)
     const count = 12;
     for (let i = 0; i < count; i++) {
       const f = this.getStationFrame(i / count + 0.022);
-      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 3.8);
+      const pos = f.pos.clone().addScaledVector(f.out, this.roadWidth * 0.5 + 4.2);
+      if (Math.abs(pos.x - 10.5) < 8 && pos.z > 20 && pos.z < 46) continue;
+      if (Math.abs(pos.x + 25.5) < 8 && pos.z > 18 && pos.z < 42) continue;
       const lamp = new THREE.Group();
       lamp.position.set(pos.x, 0, pos.z);
       lamp.rotation.y = f.rotY;

@@ -186,11 +186,19 @@ export function createMaterials() {
     ctx.font = `700 ${fs}px "Fredoka", sans-serif`;
     ctx.fillText(name, 34, 158);
 
-    // Short note
+    // Short note cleanly truncated on word boundary so text never clips mid-word
     ctx.fillStyle = '#5f4f48';
-    ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
-    const note = (skill.note || '').slice(0, 44);
-    ctx.fillText(note, 34, 212);
+    ctx.font = '600 19px "Plus Jakarta Sans", sans-serif';
+    const rawNote = String(skill.note || '');
+    const noteWords = rawNote.split(/\s+/);
+    let line1 = '';
+    let line2 = '';
+    for (const w of noteWords) {
+      if ((line1 + ' ' + w).trim().length <= 28 && !line2) line1 = (line1 + ' ' + w).trim();
+      else if ((line2 + ' ' + w).trim().length <= 32) line2 = (line2 + ' ' + w).trim();
+    }
+    ctx.fillText(line1, 34, line2 ? 202 : 214);
+    if (line2) ctx.fillText(line2, 34, 228);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
