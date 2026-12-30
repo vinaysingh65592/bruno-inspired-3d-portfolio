@@ -46,9 +46,11 @@ export class ShowcaseStage {
     if (this.slides.length > 1) this._buildArrows();
     this._buildChalkboard();
     this._buildThumbnailRack();
-    this._buildWorkbench();
+    this._buildLowApron();
     this._buildLanternPost();
 
+    this.scrollNorm = 0;
+    this.isScrollable = false;
     this.applySlide(0, false);
 
     this.root.frustumCulled = false;
@@ -255,131 +257,43 @@ export class ShowcaseStage {
     this.root.add(rack);
   }
 
-  _buildWorkbench() {
+  /** Low-profile ground viewing deck replacing the tall foreground table so 100% of the screen is visible */
+  _buildLowApron() {
     const m = this.materials;
-    const desk = new THREE.Group();
-    desk.position.set(0.35, 0, 1.65);
+    const accent = this.station.color || '#7c3aed';
+    const apron = new THREE.Group();
+    apron.position.set(0, 0, 1.85);
 
-    // Warm chunky plank tabletop & legs
-    const top = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 2.0), m.wood);
-    top.position.y = 0.96;
-    top.castShadow = true;
-    top.receiveShadow = true;
-    desk.add(top);
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.08, 2.2),
+      new THREE.MeshStandardMaterial({ color: '#2b1f40', roughness: 0.9 })
+    );
+    rug.position.y = 0.04;
+    rug.receiveShadow = true;
+    apron.add(rug);
 
-    [-2.4, 2.4].forEach((lx) => {
-      [-0.72, 0.72].forEach((lz) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.95, 0.24), m.woodDark);
-        leg.position.set(lx, 0.475, lz);
-        leg.castShadow = true;
-        desk.add(leg);
-      });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: accent,
+      emissive: accent,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
+    this.lampMats.push(trimMat);
+
+    [-1.08, 1.08].forEach((tz) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.05, 0.1), trimMat);
+      strip.position.set(0, 0.085, tz);
+      apron.add(strip);
     });
 
-    // Open cream book
-    const book = new THREE.Group();
-    book.position.set(0.05, 1.12, 0.12);
-    book.rotation.y = 0.08;
-    const cover = new THREE.Mesh(
-      new THREE.BoxGeometry(1.38, 0.06, 0.94),
-      new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.7 })
-    );
-    book.add(cover);
-    [-0.32, 0.32].forEach((px) => {
-      const page = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.84), m.cream);
-      page.position.set(px, 0.04, 0);
-      page.rotation.z = px < 0 ? 0.08 : -0.08;
-      book.add(page);
+    [-2.1, -0.7, 0.7, 2.1].forEach((sx) => {
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.72), m.cream);
+      stone.position.set(sx, 0.075, 0);
+      stone.receiveShadow = true;
+      apron.add(stone);
     });
-    desk.add(book);
 
-    // Stacked hardcover books
-    const b1 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.22, 0.68),
-      new THREE.MeshStandardMaterial({ color: '#7e3af2', roughness: 0.65 })
-    );
-    b1.position.set(1.9, 1.18, -0.2);
-    b1.rotation.y = -0.18;
-    b1.castShadow = true;
-    desk.add(b1);
-
-    const b2 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.84, 0.24, 0.6),
-      new THREE.MeshStandardMaterial({ color: '#e67e22', roughness: 0.62 })
-    );
-    b2.position.set(1.88, 1.41, -0.22);
-    b2.rotation.y = 0.12;
-    b2.castShadow = true;
-    desk.add(b2);
-
-    // Flickering warm candle
-    const candle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.15, 0.56, 12),
-      new THREE.MeshStandardMaterial({ color: '#d8b4fe', roughness: 0.5 })
-    );
-    candle.position.set(1.22, 1.35, 0.28);
-    candle.castShadow = true;
-    desk.add(candle);
-
-    this.candleFlame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.08, 0.24, 8),
-      new THREE.MeshBasicMaterial({ color: '#ffcf5c' })
-    );
-    this.candleFlame.position.set(1.22, 1.72, 0.28);
-    desk.add(this.candleFlame);
-
-    this.candleLight = new THREE.PointLight('#ffbe5c', 2.4, 8, 1.5);
-    this.candleLight.position.set(1.22, 1.9, 0.28);
-    desk.add(this.candleLight);
-
-    // Miniature Newton's Cradle with animated swinging spheres!
-    const cradle = new THREE.Group();
-    cradle.position.set(-1.35, 1.08, -0.22);
-    cradle.rotation.y = 0.35;
-    const frameMat = new THREE.MeshStandardMaterial({ color: '#c4b5fd', roughness: 0.35, metalness: 0.3 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.56), frameMat);
-    cradle.add(base);
-    [-0.52, 0.52].forEach((fx) => {
-      [-0.22, 0.22].forEach((fz) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), frameMat);
-        post.position.set(fx, 0.38, fz);
-        cradle.add(post);
-      });
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.48), frameMat);
-      rail.position.set(fx, 0.74, 0);
-      cradle.add(rail);
-    });
-    const topL = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.04), frameMat);
-    topL.position.set(0, 0.74, -0.22);
-    cradle.add(topL);
-    const topR = topL.clone();
-    topR.position.z = 0.22;
-    cradle.add(topR);
-
-    for (let i = 0; i < 4; i++) {
-      const pivot = new THREE.Group();
-      pivot.position.set(-0.27 + i * 0.18, 0.72, 0);
-      const ball = new THREE.Mesh(
-        new THREE.SphereGeometry(0.085, 10, 8),
-        new THREE.MeshStandardMaterial({ color: '#f9a8d4', roughness: 0.25, metalness: 0.45 })
-      );
-      ball.position.y = -0.44;
-      pivot.add(ball);
-      cradle.add(pivot);
-      this.cradleBalls.push({ pivot, idx: i });
-    }
-    desk.add(cradle);
-
-    // Cozy ceramic mug on far left corner
-    const mug = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.12, 0.28, 10),
-      m.cream
-    );
-    mug.position.set(-2.22, 1.22, 0.38);
-    mug.castShadow = true;
-    desk.add(mug);
-
-    this.root.add(desk);
+    this.root.add(apron);
   }
 
   _buildLanternPost() {
@@ -439,9 +353,12 @@ export class ShowcaseStage {
     const rMat = createRibbonTexture(slide.ribbon || this.station.label, slide.ribbonColor || '#7c3aed');
     this.ribbonMesh.material = this._replaceEmissiveMat(this.ribbonMesh.material, rMat);
 
-    // Swap high-contrast center display screen
+    // Swap high-contrast center display screen (supports smooth GPU vertical scrolling!)
     const sMat = createSlideScreenMaterial(slide);
     this.screenMesh.material = this._replaceEmissiveMat(this.screenMesh.material, sMat);
+    this.scrollNorm = 0;
+    this.isScrollable = Boolean(sMat.userData?.scrollable);
+    this._applyScrollOffset();
 
     // Refresh active highlight on hanging thumbnails
     for (const tm of this.thumbMeshes) {
@@ -452,6 +369,27 @@ export class ShowcaseStage {
     }
 
     if (animate) this.flipAnim = 1;
+  }
+
+  _applyScrollOffset() {
+    const tex = this.screenMesh.material?.map;
+    if (!tex || !this.isScrollable) return;
+    const ry = tex.repeat.y;
+    const offset = (1 - ry) * (1 - this.scrollNorm);
+    tex.offset.y = Math.max(0, Math.min(1 - ry, offset));
+  }
+
+  /**
+   * Scroll inside the current 3D slide when it has overflow content.
+   * Returns true if scroll was consumed inside the slide, false if caller should switch slides.
+   */
+  scrollSlide(deltaY) {
+    if (!this.isScrollable) return false;
+    const prev = this.scrollNorm;
+    const step = deltaY > 0 ? 0.22 : -0.22;
+    this.scrollNorm = Math.max(0, Math.min(1, this.scrollNorm + step));
+    this._applyScrollOffset();
+    return Math.abs(this.scrollNorm - prev) > 0.001;
   }
 
   stepSlide(dir) {

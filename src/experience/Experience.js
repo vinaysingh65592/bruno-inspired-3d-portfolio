@@ -134,6 +134,7 @@ export class Experience {
         onStagePrev: () => this._stepStage(-1),
         onStageNext: () => this._stepStage(1),
         onStageOpenLink: () => this._openActiveSlideLink(),
+        onGetResume: () => this._openResume(),
         onStageExit: () => this._exitStage(),
         onHorn: () => {
           this.audio.unlock();
@@ -204,6 +205,35 @@ export class Experience {
     this.input.setBlocked(false);
     this.camera.setFocus(null, null);
     this.hud.setStageBar(null, null);
+  }
+
+  _openResume() {
+    const { intro, profile, skills, projects, experience, education } = this.data;
+    if (profile.resumeUrl) {
+      window.open(profile.resumeUrl, '_blank', 'noreferrer');
+      return;
+    }
+    // Generate a crisp printable HTML resume straight from live portfolio data (zero broken 404s!)
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(profile.name)} — Resume</title>
+<style>body{font-family:system-ui,sans-serif;max-width:780px;margin:32px auto;padding:0 20px;color:#1e1916;line-height:1.5}
+h1{margin:0;font-size:28px}h2{border-bottom:2px solid #d9633a;padding-bottom:4px;margin-top:22px;font-size:16px;text-transform:uppercase;letter-spacing:.05em}
+.meta{color:#5a4a42;font-size:14px;margin:4px 0 14px}.chip{display:inline-block;background:#f4ece2;padding:3px 9px;border-radius:99px;margin:3px;font-size:12px;font-weight:600}
+ul{margin:6px 0 10px 18px}.item{margin-bottom:12px}.print{margin-top:18px;padding:9px 18px;background:#d9633a;color:#fff;border:0;border-radius:99px;cursor:pointer;font-weight:700}
+@media print{.print{display:none}}</style></head><body>
+<h1>${esc(profile.name)}</h1>
+<div class="meta">${esc(profile.role)} · ${esc(profile.location)} · ${esc(profile.phone)} · ${esc(profile.email)} · ${esc(profile.linkedin)}</div>
+<h2>Career Objective</h2><p>${esc(intro.careerObjective)}</p>
+<h2>Skills</h2><div>${skills.map((s) => `<span class="chip">${esc(s.name)}</span>`).join('')}</div>
+<h2>Projects</h2>${projects.map((p) => `<div class="item"><strong>${esc(p.title)}</strong> (${esc(p.period)}) — ${esc(p.tech?.join(', '))}<p>${esc(p.description)}</p><ul>${(p.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}
+<h2>Experience & Honors</h2>${experience.map((e) => `<div class="item"><strong>${esc(e.title)}</strong> — ${esc(e.org)} (${esc(e.period)})<p>${esc(e.description)}</p></div>`).join('')}
+<h2>Education</h2>${education.map((e) => `<div class="item"><strong>${esc(e.degree)}</strong> — ${esc(e.institution)} (${esc(e.period)}) · <strong>${esc(e.score)}</strong></div>`).join('')}
+<button class="print" onclick="window.print()">Print / Save as PDF</button></body></html>`;
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    this.hud.showToast('Opened printable resume!');
   }
 
   _stepStage(dir) {
@@ -285,6 +315,9 @@ export class Experience {
     this._onWheel = (e) => {
       if (!this.activeStageId) return;
       e.preventDefault();
+      const stage = this.world.stages.get(this.activeStageId);
+      // Scroll vertically inside overflow slides first; otherwise switch slides smoothly!
+      if (stage?.scrollSlide(e.deltaY)) return;
       const now = performance.now();
       if (now < wheelCooldown) return;
       wheelCooldown = now + 220;

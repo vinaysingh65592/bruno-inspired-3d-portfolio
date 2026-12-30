@@ -260,8 +260,46 @@ export class TrackWorld {
   }
 
   _buildSlidesForStation(st) {
+    // Cross-hub composer: combine slides from EVERY selected source on this hub!
+    const sources = Array.isArray(st.contentSources) && st.contentSources.length
+      ? st.contentSources
+      : [st.contentType || st.id];
+
+    const combined = [];
+    for (const src of sources) {
+      if (src === 'none') continue;
+      combined.push(...this._rawSlidesForType(st, src));
+    }
+
+    if (!combined.length) {
+      combined.push({
+        title: st.label,
+        shortLabel: st.shortLabel || st.label,
+        ribbon: `HUB 0${st.number}`,
+        ribbonColor: st.color || '#7c3aed',
+        headerColor: st.color || '#c85848',
+        badge: 'Empty Stop',
+        body: 'No content selected for this hub. Open /admin and click this hub name to pick slides or sections.',
+        accent: st.color || '#7c3aed',
+        art: 'cosmic',
+      });
+    }
+
+    const maxSlides = Math.max(1, Math.min(12, Number(st.maxSlides) || 12));
+    return combined.slice(0, maxSlides);
+  }
+
+  _chunkItems(list, perSlide) {
+    const size = Math.max(1, Math.min(9, Number(perSlide) || 4));
+    const out = [];
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+  }
+
+  _rawSlidesForType(st, type) {
     const { intro, profile, skills, projects, experience, education } = this.data;
-    const type = st.contentType || st.id;
+    const layout = st.layoutMode || 'auto';
+    const perSlide = Math.max(1, Math.min(9, Number(st.itemsPerSlide) || 4));
 
     if (type === 'start' || type === 'intro') {
       return [
@@ -400,6 +438,36 @@ export class TrackWorld {
     }
 
     if (type === 'skills') {
+      const mode = st.layoutMode || 'grid';
+      if (mode === 'slides') {
+        return skills.map((sk, i) => ({
+          title: sk.name,
+          shortLabel: sk.name,
+          ribbon: `${String(i + 1).padStart(2, '0')} • ${sk.category}`,
+          ribbonColor: sk.color || '#059669',
+          headerColor: '#3a7a47',
+          badge: sk.level || 'Core',
+          body: sk.note || sk.category,
+          footer: `SKILL ${i + 1} OF ${skills.length}`,
+          accent: sk.color || '#10b981',
+          art: 'skills',
+        }));
+      }
+      if (mode === 'list') {
+        return [
+          {
+            title: st.label || 'SKILLS',
+            shortLabel: 'LIST',
+            ribbon: `${skills.length} TECHNOLOGIES`,
+            ribbonColor: '#059669',
+            headerColor: '#3a7a47',
+            kind: 'contactList',
+            rows: skills.slice(0, 5).map((sk, i) => [String(i + 1).padStart(2, '0'), `${sk.name} — ${sk.category}`, sk.color || '#10b981']),
+            accent: '#10b981',
+            art: 'skills',
+          },
+        ];
+      }
       const chunks = [];
       chunks.push({
         title: 'SKILLS ARENA',
@@ -437,6 +505,33 @@ export class TrackWorld {
     }
 
     if (type === 'projects') {
+      if (layout === 'grid') {
+        return this._chunkItems(projects, perSlide).map((chunk, ci) => ({
+          title: st.label || 'PROJECTS',
+          shortLabel: `GRID ${ci + 1}`,
+          ribbon: `${projects.length} PROJECTS`,
+          ribbonColor: '#3b82b8',
+          headerColor: st.color || '#3b82b8',
+          kind: 'genericGrid',
+          badge: `PROJECTS GRID · PAGE ${ci + 1}`,
+          items: chunk.map((p) => ({ title: p.title, subtitle: `${p.category} • ${p.period}`, body: p.description, accent: p.accent })),
+          accent: st.color || '#3b82b8',
+          art: 'warehouse',
+        }));
+      }
+      if (layout === 'list') {
+        return this._chunkItems(projects, perSlide).map((chunk, ci) => ({
+          title: st.label || 'PROJECTS',
+          shortLabel: `LIST ${ci + 1}`,
+          ribbon: `${projects.length} PROJECTS`,
+          ribbonColor: '#3b82b8',
+          headerColor: st.color || '#3b82b8',
+          kind: 'contactList',
+          rows: chunk.map((p, i) => [String(ci * perSlide + i + 1).padStart(2, '0'), `${p.title} (${p.period})`, p.accent || '#3b82b8']),
+          accent: st.color || '#3b82b8',
+          art: 'warehouse',
+        }));
+      }
       return projects.map((p, i) => ({
         title: p.title,
         shortLabel: p.title.split(' ').slice(0, 2).join(' '),
@@ -455,6 +550,33 @@ export class TrackWorld {
     }
 
     if (type === 'experience') {
+      if (layout === 'grid') {
+        return this._chunkItems(experience, perSlide).map((chunk, ci) => ({
+          title: st.label || 'EXPERIENCE',
+          shortLabel: `GRID ${ci + 1}`,
+          ribbon: `${experience.length} MILESTONES`,
+          ribbonColor: '#d9912b',
+          headerColor: st.color || '#c8643a',
+          kind: 'genericGrid',
+          badge: `EXPERIENCE & HONORS · PAGE ${ci + 1}`,
+          items: chunk.map((e) => ({ title: e.title, subtitle: `${e.org} • ${e.period}`, body: e.description, accent: e.accent })),
+          accent: st.color || '#d9912b',
+          art: 'cloud',
+        }));
+      }
+      if (layout === 'list') {
+        return this._chunkItems(experience, perSlide).map((chunk, ci) => ({
+          title: st.label || 'EXPERIENCE',
+          shortLabel: `LIST ${ci + 1}`,
+          ribbon: `${experience.length} MILESTONES`,
+          ribbonColor: '#d9912b',
+          headerColor: st.color || '#c8643a',
+          kind: 'contactList',
+          rows: chunk.map((e) => [e.period || e.type, `${e.title} — ${e.org}`, e.accent || '#d9912b']),
+          accent: st.color || '#d9912b',
+          art: 'cloud',
+        }));
+      }
       return experience.map((item, i) => ({
         title: item.title,
         shortLabel: (item.org || item.title).split(' ').slice(0, 2).join(' '),
@@ -471,6 +593,33 @@ export class TrackWorld {
     }
 
     if (type === 'education') {
+      if (layout === 'grid') {
+        return this._chunkItems(education, perSlide).map((chunk, ci) => ({
+          title: st.label || 'EDUCATION',
+          shortLabel: `GRID ${ci + 1}`,
+          ribbon: `${education.length} PROGRAMS`,
+          ribbonColor: '#6d28d9',
+          headerColor: st.color || '#4e58a8',
+          kind: 'genericGrid',
+          badge: `EDUCATION · PAGE ${ci + 1}`,
+          items: chunk.map((e) => ({ title: e.degree, subtitle: `${e.score} • ${e.period}`, body: e.institution, accent: e.accent })),
+          accent: st.color || '#6366f1',
+          art: 'edu',
+        }));
+      }
+      if (layout === 'list') {
+        return this._chunkItems(education, perSlide).map((chunk, ci) => ({
+          title: st.label || 'EDUCATION',
+          shortLabel: `LIST ${ci + 1}`,
+          ribbon: `${education.length} PROGRAMS`,
+          ribbonColor: '#6d28d9',
+          headerColor: st.color || '#4e58a8',
+          kind: 'contactList',
+          rows: chunk.map((e) => [e.score || e.period, `${e.degree} — ${e.institution}`, e.accent || '#6366f1']),
+          accent: st.color || '#6366f1',
+          art: 'edu',
+        }));
+      }
       return education.map((edu, i) => ({
         title: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
         shortLabel: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
@@ -487,7 +636,7 @@ export class TrackWorld {
       }));
     }
 
-    // Contact Hub — 2 clean slides: (1) Contact Details, (2) Simple Query Form
+    // Contact Hub — Slide 1: Contact Details + Resume, Slide 2: Simple Query Form
     return [
       {
         title: 'CONTACT DETAILS',
@@ -496,12 +645,14 @@ export class TrackWorld {
         ribbonColor: '#db2777',
         headerColor: '#b8465a',
         kind: 'contactList',
+        isContactResume: true,
         rows: [
           ['EMAIL', profile.email, '#d96b43'],
           ['PHONE', profile.phone, '#4d8b55'],
           ['LOCATION', profile.location, '#3b82b8'],
           ['LINKEDIN', profile.linkedin, '#2867b2'],
           ['GITHUB', profile.github, '#394354'],
+          ['RESUME', profile.resumeUrl || 'Click Get Resume below ↓', '#7c3aed'],
         ].filter((r) => r[1]),
         url: `mailto:${profile.email}`,
         copyText: profile.email,
@@ -515,6 +666,7 @@ export class TrackWorld {
         ribbonColor: '#7c3aed',
         headerColor: '#b8465a',
         kind: 'contactForm',
+        isContactResume: true,
         accent: '#ec4899',
         art: 'contact',
       },

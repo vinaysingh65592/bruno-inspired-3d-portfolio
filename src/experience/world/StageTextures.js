@@ -316,7 +316,17 @@ function drawMiniArtwork(ctx, w, h, art, accent) {
  */
 export function createSlideScreenMaterial(slide) {
   const w = 1024;
-  const h = 620;
+  const viewH = 620;
+  // Build tall scrollable offscreen canvas if content exceeds a single screen!
+  const estBullets = (slide.highlights || []).length;
+  const estRows = (slide.rows || []).length;
+  const estItems = (slide.items || []).length;
+  let h = viewH;
+  if (slide.kind === 'contactList' && estRows > 5) h = 110 + estRows * 92;
+  else if (slide.kind === 'genericGrid' && estItems > 6) h = 120 + Math.ceil(estItems / 3) * 200;
+  else if (slide.kind === 'skillsGrid' && (slide.skills || []).length > 9) h = 120 + Math.ceil(slide.skills.length / 3) * 162;
+  else if (!slide.kind && (estBullets > 4 || (slide.body || '').length > 260)) h = Math.max(viewH, 420 + estBullets * 92 + Math.ceil((slide.body || '').length / 55) * 40);
+
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -332,7 +342,7 @@ export function createSlideScreenMaterial(slide) {
   ctx.fillRect(0, 0, w, h);
 
   // Subtle decorative glowing halo top-right corner
-  const glow = ctx.createRadialGradient(w * 0.85, h * 0.18, 20, w * 0.85, h * 0.18, 360);
+  const glow = ctx.createRadialGradient(w * 0.85, viewH * 0.18, 20, w * 0.85, viewH * 0.18, 360);
   glow.addColorStop(0, `${accent}55`);
   glow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = glow;
@@ -342,6 +352,71 @@ export function createSlideScreenMaterial(slide) {
   ctx.fillStyle = 'rgba(255,248,236,0.3)';
   for (let i = 0; i < 65; i++) {
     ctx.fillRect((i * 137) % w, (i * 89) % h, 2, 2);
+  }
+
+  // Wrap material with GPU repeat/offset when content overflows vertically
+  const finalizeScrollable = () => {
+    const mat = toMaterial(canvas, 0.45);
+    if (h > viewH) {
+      mat.map.wrapT = THREE.ClampToEdgeWrapping;
+      mat.map.repeat.set(1, viewH / h);
+      mat.map.offset.set(0, 1 - viewH / h);
+      mat.userData.scrollable = true;
+      // Subtle scroll track hint along right edge
+      ctx.fillStyle = 'rgba(216,180,254,0.22)';
+      roundRect(ctx, w - 20, 20, 8, h - 40, 4);
+      ctx.fill();
+      mat.map.needsUpdate = true;
+    }
+    return mat;
+  };
+
+  if (slide.kind === 'genericGrid') {
+    const items = slide.items || [];
+    ctx.fillStyle = '#ffe5b8';
+    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(slide.badge || `GRID LAYOUT  •  ${items.length} ITEMS`, 46, 36);
+
+    const cols = items.length <= 2 ? 2 : items.length <= 4 ? 2 : 3;
+    const rows = Math.max(1, Math.ceil(items.length / cols));
+    const gx = 20;
+    const gy = 18;
+    const cw = (w - 92 - gx * (cols - 1)) / cols;
+    const ch = Math.min(220, (h - 122 - gy * (rows - 1)) / rows);
+
+    items.slice(0, 9).forEach((it, i) => {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const x = 46 + c * (cw + gx);
+      const y = 88 + r * (ch + gy);
+      const col = it.accent || accent;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      roundRect(ctx, x, y, cw, ch, 16);
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff8ee';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = `700 ${cols === 3 ? 25 : 30}px "Fredoka", sans-serif`;
+      ctx.fillText(String(it.title || '').slice(0, cols === 3 ? 16 : 24), x + 16, y + 18);
+
+      ctx.fillStyle = '#d4c5ec';
+      ctx.font = `600 ${cols === 3 ? 15 : 18}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(it.subtitle || '').slice(0, cols === 3 ? 26 : 36), x + 16, y + (cols === 3 ? 54 : 62));
+
+      if (it.body && ch >= 115) {
+        ctx.fillStyle = '#b9acd4';
+        ctx.font = `500 ${cols === 3 ? 14 : 17}px "Plus Jakarta Sans", sans-serif`;
+        wrapText(ctx, it.body, x + 16, y + (cols === 3 ? 82 : 94), cw - 32, cols === 3 ? 20 : 24, 3);
+      }
+    });
+    return finalizeScrollable();
   }
 
   if (slide.kind === 'skillsGrid') {
@@ -395,7 +470,7 @@ export function createSlideScreenMaterial(slide) {
       ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
       ctx.fillText((sk.note || sk.category || '').slice(0, 31), x + 14, y + 96);
     });
-    return toMaterial(canvas, 0.45);
+    return finalizeScrollable();
   }
 
   if (slide.kind === 'stats') {
@@ -488,7 +563,7 @@ export function createSlideScreenMaterial(slide) {
       ctx.fillText(String(val || '').slice(0, 48), 258, y + 39);
       y += 92;
     });
-    return toMaterial(canvas, 0.45);
+    return finalizeScrollable();
   }
 
   // Standard rich showcase slide (Objective / Bio / Project / Experience / Education / Single Contact)
@@ -537,12 +612,12 @@ export function createSlideScreenMaterial(slide) {
 
   if (slide.highlights?.length) {
     ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-    slide.highlights.slice(0, 4).forEach((hl) => {
+    slide.highlights.forEach((hl) => {
       if (y > h - 92) return;
       ctx.fillStyle = accent;
       ctx.fillRect(48, y + 6, 8, 26);
       ctx.fillStyle = '#e8def5';
-      y = wrapText(ctx, hl, 70, y, w - 118, 33, 2) + 12;
+      y = wrapText(ctx, hl, 70, y, w - 118, 33, 3) + 12;
     });
   }
 
@@ -557,5 +632,5 @@ export function createSlideScreenMaterial(slide) {
     ctx.fillText(slide.footer.slice(0, 62), w / 2, h - 52);
   }
 
-  return toMaterial(canvas, 0.45);
+  return finalizeScrollable();
 }

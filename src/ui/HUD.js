@@ -161,6 +161,7 @@ export class HUD {
           <span id="stage-bar-count"></span>
         </div>
         <button class="stage-btn" id="stage-next" type="button">Next →</button>
+        <button class="stage-btn accent hidden" id="stage-resume" type="button">Get Resume ↓</button>
         <button class="stage-btn accent hidden" id="stage-open" type="button">Open ↗</button>
         <button class="stage-btn exit" id="stage-exit" type="button">Exit (ESC)</button>
       </div>
@@ -178,6 +179,7 @@ export class HUD {
     this.stageBarTitle = this.root.querySelector('#stage-bar-title');
     this.stageBarCount = this.root.querySelector('#stage-bar-count');
     this.stageOpenBtn = this.root.querySelector('#stage-open');
+    this.stageResumeBtn = this.root.querySelector('#stage-resume');
     this.contactFormOverlay = this.root.querySelector('#contact-form-overlay');
     this.contactForm = this.root.querySelector('#contact-form');
     this.contactFormStatus = this.root.querySelector('#contact-form-status');
@@ -226,6 +228,7 @@ export class HUD {
     this.root.querySelector('#stage-prev').addEventListener('click', () => this.cb.onStagePrev?.());
     this.root.querySelector('#stage-next').addEventListener('click', () => this.cb.onStageNext?.());
     this.stageOpenBtn.addEventListener('click', () => this.cb.onStageOpenLink?.());
+    this.stageResumeBtn.addEventListener('click', () => this.cb.onGetResume?.());
     this.root.querySelector('#stage-exit').addEventListener('click', () => this.cb.onStageExit?.());
 
     this.contactForm.addEventListener('submit', (e) => {
@@ -351,6 +354,7 @@ export class HUD {
 
     this.stageBarTitle.textContent = slide?.title || station.label;
     this.stageBarCount.textContent = stage.slides.length > 1 ? `${stage.activeIndex + 1} / ${stage.slides.length}` : '';
+    this.stageResumeBtn.classList.toggle('hidden', !station.showResumeButton);
     this.stageOpenBtn.classList.toggle('hidden', !(slide?.url || slide?.copyText));
     this.stageOpenBtn.textContent = slide?.copyText ? 'Copy / Open ↗' : 'Open Link ↗';
     this.promptEl.classList.add('hidden');

@@ -31,6 +31,7 @@ export const DEFAULT_DATA = {
     phone: '8960466611',
     linkedin: 'https://www.linkedin.com/in/vinaysingh65592/',
     github: 'https://github.com/vinaysingh65592',
+    resumeUrl: '',
     stats: [
       { label: 'B.Tech CGPA', value: '8.04' },
       { label: 'Diploma CSE', value: '75%' },
@@ -172,12 +173,12 @@ export const DEFAULT_DATA = {
     autoOpenDrawer: true,
     showBeacons: true,
     stations: [
-      { id: 'start', number: 1, label: 'Start Plaza', shortLabel: 'Start', contentType: 'intro', color: '#e0633e', t: 0.0 },
-      { id: 'skills', number: 2, label: 'Skills Arena', shortLabel: 'Skills', contentType: 'skills', color: '#4d8b55', t: 0.24 },
-      { id: 'projects', number: 3, label: 'Projects Showcase', shortLabel: 'Projects', contentType: 'projects', color: '#3b82b8', t: 0.41 },
-      { id: 'experience', number: 4, label: 'Experience & Honors', shortLabel: 'Experience', contentType: 'experience', color: '#d9912b', t: 0.58 },
-      { id: 'education', number: 5, label: 'Education Plaza', shortLabel: 'Education', contentType: 'education', color: '#6b63b5', t: 0.75 },
-      { id: 'contact', number: 6, label: 'Contact Hub', shortLabel: 'Contact', contentType: 'contact', color: '#c85a6a', t: 0.90 },
+      { id: 'start', number: 1, label: 'Start Plaza', shortLabel: 'Start', contentType: 'intro', contentSources: ['intro'], layoutMode: 'auto', itemsPerSlide: 4, maxSlides: 10, showResumeButton: true, color: '#e0633e', t: 0.0 },
+      { id: 'skills', number: 2, label: 'Skills Arena', shortLabel: 'Skills', contentType: 'skills', contentSources: ['skills'], layoutMode: 'grid', itemsPerSlide: 9, maxSlides: 10, showResumeButton: false, color: '#4d8b55', t: 0.24 },
+      { id: 'projects', number: 3, label: 'Projects Showcase', shortLabel: 'Projects', contentType: 'projects', contentSources: ['projects'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#3b82b8', t: 0.41 },
+      { id: 'experience', number: 4, label: 'Experience & Honors', shortLabel: 'Experience', contentType: 'experience', contentSources: ['experience'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#d9912b', t: 0.58 },
+      { id: 'education', number: 5, label: 'Education Plaza', shortLabel: 'Education', contentType: 'education', contentSources: ['education'], layoutMode: 'slides', itemsPerSlide: 1, maxSlides: 10, showResumeButton: false, color: '#6b63b5', t: 0.75 },
+      { id: 'contact', number: 6, label: 'Contact Hub', shortLabel: 'Contact', contentType: 'contact', contentSources: ['contact'], layoutMode: 'auto', itemsPerSlide: 5, maxSlides: 10, showResumeButton: true, color: '#c85a6a', t: 0.90 },
     ],
   },
 
