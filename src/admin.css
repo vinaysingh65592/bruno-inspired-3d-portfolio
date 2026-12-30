@@ -189,6 +189,7 @@ body.admin-mode #ui-root {
 .admin-form select,
 .admin-item input,
 .admin-item textarea,
+.admin-item select,
 .admin-gate-card input {
   width: 100%;
   padding: 10px 12px;

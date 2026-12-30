@@ -172,12 +172,12 @@ export const DEFAULT_DATA = {
     autoOpenDrawer: true,
     showBeacons: true,
     stations: [
-      { id: 'start', number: 1, label: 'Start Plaza', shortLabel: 'Start', color: '#e0633e', t: 0.0 },
-      { id: 'skills', number: 2, label: 'Skills Arena', shortLabel: 'Skills', color: '#4d8b55', t: 0.24 },
-      { id: 'projects', number: 3, label: 'Projects Showcase', shortLabel: 'Projects', color: '#3b82b8', t: 0.41 },
-      { id: 'experience', number: 4, label: 'Experience & Honors', shortLabel: 'Experience', color: '#d9912b', t: 0.58 },
-      { id: 'education', number: 5, label: 'Education Plaza', shortLabel: 'Education', color: '#6b63b5', t: 0.75 },
-      { id: 'contact', number: 6, label: 'Contact Hub', shortLabel: 'Contact', color: '#c85a6a', t: 0.90 },
+      { id: 'start', number: 1, label: 'Start Plaza', shortLabel: 'Start', contentType: 'intro', color: '#e0633e', t: 0.0 },
+      { id: 'skills', number: 2, label: 'Skills Arena', shortLabel: 'Skills', contentType: 'skills', color: '#4d8b55', t: 0.24 },
+      { id: 'projects', number: 3, label: 'Projects Showcase', shortLabel: 'Projects', contentType: 'projects', color: '#3b82b8', t: 0.41 },
+      { id: 'experience', number: 4, label: 'Experience & Honors', shortLabel: 'Experience', contentType: 'experience', color: '#d9912b', t: 0.58 },
+      { id: 'education', number: 5, label: 'Education Plaza', shortLabel: 'Education', contentType: 'education', color: '#6b63b5', t: 0.75 },
+      { id: 'contact', number: 6, label: 'Contact Hub', shortLabel: 'Contact', contentType: 'contact', color: '#c85a6a', t: 0.90 },
     ],
   },
 

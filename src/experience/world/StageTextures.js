@@ -428,6 +428,46 @@ export function createSlideScreenMaterial(slide) {
     return toMaterial(canvas, 0.45);
   }
 
+  if (slide.kind === 'contactForm') {
+    const labelColor = '#d8b4fe';
+    const boxFill = 'rgba(255,255,255,0.08)';
+    const boxBorder = 'rgba(236,72,153,0.65)';
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    const drawField = (lbl, y, fh, placeholder) => {
+      ctx.fillStyle = labelColor;
+      ctx.font = '700 22px "JetBrains Mono", monospace';
+      ctx.fillText(lbl, 96, y);
+      ctx.fillStyle = boxFill;
+      roundRect(ctx, 96, y + 34, w - 192, fh, 16);
+      ctx.fill();
+      ctx.strokeStyle = boxBorder;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(241,235,252,0.45)';
+      ctx.font = '500 24px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(placeholder, 120, y + 52);
+    };
+
+    drawField('NAME', 62, 66, 'Your name');
+    drawField('EMAIL', 184, 66, 'you@example.com');
+    drawField('MESSAGE', 306, 150, 'Write your message...');
+
+    // Send button silhouette
+    ctx.fillStyle = '#db2777';
+    roundRect(ctx, 96, 514, 300, 62, 31);
+    ctx.fill();
+    ctx.fillStyle = '#fffaf2';
+    ctx.font = '700 26px "Fredoka", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SEND MESSAGE →', 246, 546);
+
+    return toMaterial(canvas, 0.45);
+  }
+
   if (slide.kind === 'contactList') {
     let y = 84;
     (slide.rows || []).forEach(([lbl, val, col]) => {

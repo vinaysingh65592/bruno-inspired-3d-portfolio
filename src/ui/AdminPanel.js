@@ -587,18 +587,38 @@ export class AdminPanel {
             <label class="inline-check"><input type="checkbox" name="autoOpenDrawer" ${ts.autoOpenDrawer !== false ? 'checked' : ''} /> Auto-open on stop</label>
           </div>
         </div>
-        <h3 style="margin:12px 0 6px;font-size:15px">Station Labels & Colors</h3>
+        <h3 style="margin:12px 0 6px;font-size:15px">Hubs / Stations — Labels, Colors & Assigned Data</h3>
         <div class="admin-list">
           ${ts.stations
             .map(
-              (st, i) => `
+              (st, i) => {
+                const ct = st.contentType || st.id;
+                const opts = [
+                  ['intro', 'Objective & Intro'],
+                  ['profile', 'Profile & Stats'],
+                  ['skills', 'Skills Grid'],
+                  ['projects', 'Project Slides'],
+                  ['experience', 'Experience & Honors'],
+                  ['education', 'Education Slides'],
+                  ['contact', 'Contact Details + Query Form'],
+                  ['none', 'Blank / Custom Stop'],
+                ];
+                return `
             <div class="admin-item compact" data-st="${i}">
-              <div class="admin-row three">
+              <div class="admin-row">
                 <label>#0${st.number} Full Label <input data-sfield="label" value="${escapeHtml(st.label)}" /></label>
+                <label>Show Data on This Hub
+                  <select data-sfield="contentType">
+                    ${opts.map(([v, l]) => `<option value="${v}" ${ct === v ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+              <div class="admin-row">
                 <label>HUD Chip Label <input data-sfield="shortLabel" value="${escapeHtml(st.shortLabel || st.label)}" /></label>
                 <label>Ring / Beacon Color <input type="color" data-sfield="color" value="${escapeHtml(st.color)}" /></label>
               </div>
-            </div>`
+            </div>`;
+              }
             )
             .join('')}
         </div>

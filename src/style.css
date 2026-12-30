@@ -974,6 +974,77 @@ kbd {
   border-color: #fca5a5;
 }
 
+.contact-form-overlay {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -48%);
+  pointer-events: auto;
+  z-index: 48;
+  width: min(440px, 90vw);
+}
+
+.contact-form-overlay.hidden {
+  display: none;
+}
+
+.contact-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 26px;
+  border-radius: 22px;
+  background: rgba(20, 14, 34, 0.9);
+  border: 1.5px solid rgba(236, 72, 153, 0.58);
+  box-shadow: 0 22px 54px rgba(8, 4, 18, 0.52);
+  backdrop-filter: blur(12px);
+  color: #fff8ee;
+  user-select: text;
+}
+
+.contact-form-card h3 {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 24px;
+  margin-bottom: 2px;
+  color: #fff8ee;
+}
+
+.contact-form-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #e9d5ff;
+}
+
+.contact-form-card input,
+.contact-form-card textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(236, 72, 153, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fffaf2;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.contact-form-card input::placeholder,
+.contact-form-card textarea::placeholder {
+  color: rgba(233, 213, 255, 0.48);
+}
+
+.contact-form-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6ee7b7;
+  text-align: center;
+  min-height: 16px;
+}
+
 .stage-btn.hidden {
   display: none;
 }

@@ -43,7 +43,7 @@ export class ShowcaseStage {
     this.candleLight = null;
 
     this._buildMainFrame();
-    this._buildArrows();
+    if (this.slides.length > 1) this._buildArrows();
     this._buildChalkboard();
     this._buildThumbnailRack();
     this._buildWorkbench();
@@ -488,11 +488,11 @@ export class ShowcaseStage {
       this.cradleBalls[3].pivot.rotation.z = swing > 0 ? swing * 0.52 : 0;
     }
 
-    // Spring arrow click feedback
+    // Spring arrow click feedback (arrows are only built for multi-slide stages)
     if (this.arrowPulseL > 0) this.arrowPulseL = Math.max(0, this.arrowPulseL - dt * 5);
     if (this.arrowPulseR > 0) this.arrowPulseR = Math.max(0, this.arrowPulseR - dt * 5);
-    this.leftArrow.scale.setScalar(1 + this.arrowPulseL * 0.18);
-    this.rightArrow.scale.setScalar(1 + this.arrowPulseR * 0.18);
+    if (this.leftArrow) this.leftArrow.scale.setScalar(1 + this.arrowPulseL * 0.18);
+    if (this.rightArrow) this.rightArrow.scale.setScalar(1 + this.arrowPulseR * 0.18);
 
     // Subtle crisp screen pop when changing slides
     if (this.flipAnim > 0) {

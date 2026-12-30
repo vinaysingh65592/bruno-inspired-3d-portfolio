@@ -137,6 +137,23 @@ export class HUD {
         </div>
       </div>
 
+      <div class="contact-form-overlay hidden" id="contact-form-overlay" aria-label="Contact Form">
+        <form class="contact-form-card" id="contact-form">
+          <h3>Contact</h3>
+          <label>Name
+            <input type="text" name="name" placeholder="Your name" required />
+          </label>
+          <label>Email
+            <input type="email" name="email" placeholder="you@example.com" required />
+          </label>
+          <label>Message
+            <textarea name="message" rows="4" placeholder="Write your message..." required></textarea>
+          </label>
+          <button type="submit" class="stage-btn accent" style="padding:11px 22px;font-size:14px;width:100%">Send Message</button>
+          <div class="contact-form-status" id="contact-form-status"></div>
+        </form>
+      </div>
+
       <div class="stage-bar hidden" id="stage-bar" role="toolbar" aria-label="3D Stage Controls">
         <button class="stage-btn" id="stage-prev" type="button">← Prev</button>
         <div class="stage-info">
@@ -161,6 +178,9 @@ export class HUD {
     this.stageBarTitle = this.root.querySelector('#stage-bar-title');
     this.stageBarCount = this.root.querySelector('#stage-bar-count');
     this.stageOpenBtn = this.root.querySelector('#stage-open');
+    this.contactFormOverlay = this.root.querySelector('#contact-form-overlay');
+    this.contactForm = this.root.querySelector('#contact-form');
+    this.contactFormStatus = this.root.querySelector('#contact-form-status');
     this.themeBtn = this.root.querySelector('#btn-theme');
     this.cameraBtn = this.root.querySelector('#btn-camera');
     this.soundBtn = this.root.querySelector('#btn-sound');
@@ -207,6 +227,28 @@ export class HUD {
     this.root.querySelector('#stage-next').addEventListener('click', () => this.cb.onStageNext?.());
     this.stageOpenBtn.addEventListener('click', () => this.cb.onStageOpenLink?.());
     this.root.querySelector('#stage-exit').addEventListener('click', () => this.cb.onStageExit?.());
+
+    this.contactForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const entry = {
+        name: String(fd.get('name') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        message: String(fd.get('message') || '').trim(),
+        sentAt: new Date().toISOString(),
+      };
+      try {
+        const key = 'vinay_circuit_messages_v1';
+        const prev = JSON.parse(window.localStorage.getItem(key) || '[]');
+        prev.unshift(entry);
+        window.localStorage.setItem(key, JSON.stringify(prev));
+      } catch {
+        // Ignore storage errors
+      }
+      e.target.reset();
+      this.contactFormStatus.textContent = 'Message sent! Thank you for reaching out.';
+      this.showToast('Message saved!');
+    });
 
     this._bindTouchControls();
   }
@@ -295,11 +337,20 @@ export class HUD {
     const isFocused = Boolean(station && stage);
     this.root.classList.toggle('stage-focused', isFocused);
     this.stageBar.classList.toggle('hidden', !isFocused);
-    if (!isFocused) return;
+    if (!isFocused) {
+      this.contactFormOverlay.classList.add('hidden');
+      this.contactFormStatus.textContent = '';
+      return;
+    }
 
     const slide = stage.getActiveSlide();
+    const isContactForm = slide?.kind === 'contactForm';
+    this.contactFormOverlay.classList.toggle('hidden', !isContactForm);
+    this.root.querySelector('#stage-prev').classList.toggle('hidden', stage.slides.length <= 1);
+    this.root.querySelector('#stage-next').classList.toggle('hidden', stage.slides.length <= 1);
+
     this.stageBarTitle.textContent = slide?.title || station.label;
-    this.stageBarCount.textContent = `${stage.activeIndex + 1} / ${stage.slides.length}`;
+    this.stageBarCount.textContent = stage.slides.length > 1 ? `${stage.activeIndex + 1} / ${stage.slides.length}` : '';
     this.stageOpenBtn.classList.toggle('hidden', !(slide?.url || slide?.copyText));
     this.stageOpenBtn.textContent = slide?.copyText ? 'Copy / Open ↗' : 'Open Link ↗';
     this.promptEl.classList.add('hidden');

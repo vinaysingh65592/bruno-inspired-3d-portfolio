@@ -261,8 +261,9 @@ export class TrackWorld {
 
   _buildSlidesForStation(st) {
     const { intro, profile, skills, projects, experience, education } = this.data;
+    const type = st.contentType || st.id;
 
-    if (st.id === 'start') {
+    if (type === 'start' || type === 'intro') {
       return [
         {
           title: intro.headline || profile.name,
@@ -323,7 +324,52 @@ export class TrackWorld {
       ];
     }
 
-    if (st.id === 'skills') {
+    if (type === 'profile') {
+      return [
+        {
+          title: 'PROFILE SUMMARY',
+          shortLabel: 'PROFILE',
+          ribbon: `${profile.role} • ${profile.location}`,
+          ribbonColor: '#2563eb',
+          headerColor: '#b84f4f',
+          badge: profile.availability,
+          body: profile.summary,
+          footer: `GITHUB: ${profile.github}`,
+          url: profile.github,
+          accent: '#3b82f6',
+          art: 'security',
+        },
+        {
+          title: 'AT A GLANCE',
+          shortLabel: 'KEY STATS',
+          ribbon: 'ACADEMICS • CLOUD TIER • SKILLS',
+          ribbonColor: '#7c3aed',
+          headerColor: '#c85848',
+          kind: 'stats',
+          stats: profile.stats || [],
+          accent: '#f59e0b',
+          art: 'cloud',
+        },
+      ];
+    }
+
+    if (type === 'none') {
+      return [
+        {
+          title: st.label,
+          shortLabel: st.shortLabel || st.label,
+          ribbon: `HUB 0${st.number}`,
+          ribbonColor: st.color || '#7c3aed',
+          headerColor: st.color || '#c85848',
+          badge: 'Custom Stop',
+          body: 'Assign any data section to this hub inside /admin → 7. 3D Station & Track.',
+          accent: st.color || '#7c3aed',
+          art: 'cosmic',
+        },
+      ];
+    }
+
+    if (type === 'skills') {
       const chunks = [];
       chunks.push({
         title: 'SKILLS ARENA',
@@ -360,7 +406,7 @@ export class TrackWorld {
       return chunks;
     }
 
-    if (st.id === 'projects') {
+    if (type === 'projects') {
       return projects.map((p, i) => ({
         title: p.title,
         shortLabel: p.title.split(' ').slice(0, 2).join(' '),
@@ -378,7 +424,7 @@ export class TrackWorld {
       }));
     }
 
-    if (st.id === 'experience') {
+    if (type === 'experience') {
       return experience.map((item, i) => ({
         title: item.title,
         shortLabel: (item.org || item.title).split(' ').slice(0, 2).join(' '),
@@ -394,7 +440,7 @@ export class TrackWorld {
       }));
     }
 
-    if (st.id === 'education') {
+    if (type === 'education') {
       return education.map((edu, i) => ({
         title: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
         shortLabel: i === 0 ? 'B.TECH CSE' : 'DIPLOMA CSE',
@@ -411,11 +457,11 @@ export class TrackWorld {
       }));
     }
 
-    // Contact Hub
+    // Contact Hub — 2 clean slides: (1) Contact Details, (2) Simple Query Form
     return [
       {
-        title: 'CONTACT HUB',
-        shortLabel: 'ALL LINKS',
+        title: 'CONTACT DETAILS',
+        shortLabel: 'DETAILS',
         ribbon: `${profile.phone} • ${profile.email}`,
         ribbonColor: '#db2777',
         headerColor: '#b8465a',
@@ -433,46 +479,14 @@ export class TrackWorld {
         art: 'contact',
       },
       {
-        title: 'EMAIL ME',
-        shortLabel: 'EMAIL',
-        ribbon: profile.email,
-        ribbonColor: '#d96b43',
-        headerColor: '#c85848',
-        badge: 'Direct Email',
-        body: `Reach out directly at ${profile.email} for software engineering, full-stack roles, or collaborations.`,
-        footer: 'PRESS ENTER TO OPEN MAIL OR COPY',
-        url: `mailto:${profile.email}`,
-        copyText: profile.email,
-        accent: '#e0633e',
+        title: 'SEND A QUERY',
+        shortLabel: 'QUERY FORM',
+        ribbon: 'NAME • EMAIL • MESSAGE',
+        ribbonColor: '#7c3aed',
+        headerColor: '#b8465a',
+        kind: 'contactForm',
+        accent: '#ec4899',
         art: 'contact',
-      },
-      {
-        title: 'CALL / WHATSAPP',
-        shortLabel: 'PHONE',
-        ribbon: profile.phone,
-        ribbonColor: '#059669',
-        headerColor: '#3a7a47',
-        badge: 'Direct Phone',
-        body: `Available at ${profile.phone} (${profile.location}).`,
-        footer: 'PRESS ENTER TO DIAL OR COPY',
-        url: `tel:${profile.phone}`,
-        copyText: profile.phone,
-        accent: '#10b981',
-        art: 'security',
-      },
-      {
-        title: 'LINKEDIN & GITHUB',
-        shortLabel: 'SOCIALS',
-        ribbon: 'GITHUB.COM/VINAYSINGH65592',
-        ribbonColor: '#2563eb',
-        headerColor: '#3a5795',
-        badge: 'Online Profiles',
-        body: `Connect on LinkedIn or browse source code across projects on GitHub.`,
-        highlights: [`LinkedIn: ${profile.linkedin}`, `GitHub: ${profile.github}`],
-        footer: 'PRESS ENTER TO OPEN LINKEDIN',
-        url: profile.linkedin,
-        accent: '#3b82f6',
-        art: 'cloud',
       },
     ];
   }
